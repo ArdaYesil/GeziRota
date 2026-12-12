@@ -1,0 +1,7 @@
+﻿bin/
+obj/
+.vs/
+*.user
+*.suo
+github_yukle.ps1
+github_yukle.log
