@@ -1,0 +1,32 @@
+using System.Text.Json;
+using GeziRota.Data;
+
+namespace GeziRota.Services;
+
+/// <summary>Kullanıcı ayarları (%LOCALAPPDATA%\GeziRota\settings.json).</summary>
+public class AppSettings
+{
+    public string ApiKey { get; set; } = "";
+    public string Skin { get; set; } = "WXI";
+
+    private static string FilePath => Path.Combine(Database.AppFolder, "settings.json");
+    private static AppSettings? _current;
+    public static AppSettings Current => _current ??= Load();
+
+    private static AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath))
+                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
+        }
+        catch { /* bozuk dosya: varsayılanlarla devam */ }
+        return new AppSettings();
+    }
+
+    public void Save()
+    {
+        Directory.CreateDirectory(Database.AppFolder);
+        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+    }
+}
