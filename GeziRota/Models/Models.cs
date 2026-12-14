@@ -94,13 +94,30 @@ public class Booking
 
 public class TravelPlan
 {
+    private string _title = "";
+
     public int Id { get; set; }
-    public string Title { get; set; } = "";
+    public string Title
+    {
+        get => _title;
+        set => _title = (value ?? "").Trim();
+    }
     public string CityName { get; set; } = "";
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
     public string PlanText { get; set; } = "";
     public DateTime CreatedAt { get; set; }
+    public int Days => Math.Max(1, (EndDate.Date - StartDate.Date).Days);
+
+    /// <summary>Kaydetmeden önce kuralları denetler; uymuyorsa açıklayıcı mesajla hata fırlatır.</summary>
+    public void Validate()
+    {
+        if (Title.Length < 3) throw new ArgumentException("Plan başlığı en az 3 karakter olmalı.");
+        if (Title.Length > 120) throw new ArgumentException("Plan başlığı en fazla 120 karakter olabilir.");
+        if (EndDate.Date <= StartDate.Date) throw new ArgumentException("Dönüş tarihi gidişten sonra olmalı.");
+        if ((EndDate.Date - StartDate.Date).TotalDays > 21) throw new ArgumentException("En fazla 21 günlük gezi planlanabilir.");
+        if (string.IsNullOrWhiteSpace(PlanText)) throw new ArgumentException("Plan metni boş olamaz.");
+    }
 }
 
 /// <summary>Kullanıcının sepete koyduğu tek kalem (bilet ya da otel).</summary>
@@ -110,7 +127,15 @@ public class CartItem
     public Hotel? Hotel { get; set; }
     public DateTime CheckIn { get; set; }
     public DateTime CheckOut { get; set; }
-    public int People { get; set; } = 1;
+    private int _people = 1;
+    /// <summary>Yolcu / misafir sayısı (1-9).</summary>
+    public int People
+    {
+        get => _people;
+        set => _people = value is >= TripRequest.MinPeople and <= TripRequest.MaxPeople
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(People), $"Kişi sayısı {TripRequest.MinPeople}-{TripRequest.MaxPeople} arasında olmalı.");
+    }
 
     public decimal Total => Trip != null
         ? Trip.Price * People
@@ -175,16 +200,43 @@ public class PlanDay
     public List<string> Activities { get; set; } = new();
 }
 
+/// <summary>Kullanıcının Keşfet ekranında doldurduğu gezi isteği.</summary>
 public class TripRequest
 {
+    public const int MinPeople = 1, MaxPeople = 9, MaxDays = 21;
+
+    private int _people = 1;
+    private decimal _budget;
+
     public City Origin { get; set; } = null!;
     public DateTime Start { get; set; }
     public DateTime End { get; set; }
-    public int People { get; set; } = 1;
-    public decimal Budget { get; set; }
+
+    public int People
+    {
+        get => _people;
+        set => _people = value is >= MinPeople and <= MaxPeople
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(People), $"Kişi sayısı {MinPeople}-{MaxPeople} arasında olmalı.");
+    }
+
+    /// <summary>Toplam bütçe (TL). 0 = belirtilmedi.</summary>
+    public decimal Budget
+    {
+        get => _budget;
+        set => _budget = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(Budget), "Bütçe negatif olamaz.");
+    }
     public List<string> Interests { get; set; } = new();
     public string Note { get; set; } = "";
     public bool DomesticOnly { get; set; }
     public bool Surprise { get; set; }
     public int Nights => Math.Max(1, (End.Date - Start.Date).Days);
+
+    /// <summary>İsteğin tutarlı olduğunu denetler; değilse açıklayıcı mesajla hata fırlatır.</summary>
+    public void Validate()
+    {
+        if (Origin == null) throw new ArgumentException("Kalkış şehri seçilmeli.");
+        if (End.Date <= Start.Date) throw new ArgumentException("Dönüş tarihi gidişten sonra olmalı.");
+        if ((End.Date - Start.Date).TotalDays > MaxDays) throw new ArgumentException($"En fazla {MaxDays} günlük gezi planlanabilir.");
+    }
 }
