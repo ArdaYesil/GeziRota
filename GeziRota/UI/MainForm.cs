@@ -48,10 +48,10 @@ public class MainForm : RibbonForm
         _btnLogin.ImageOptions.SvgImage = Icons.User;
         _btnLogin.ItemClick += (_, _) =>
         {
-            if (AuthService.IsLoggedIn)
+            if (AppServices.Auth.IsLoggedIn)
             {
                 if (XtraMessageBox.Show(this, "Çıkış yapılsın mı?", "Çıkış", MessageBoxButtons.YesNo) == DialogResult.Yes)
-                    AuthService.Logout();
+                    AppServices.Auth.Logout();
             }
             else LoginForm.EnsureLoggedIn(this, "GeziRota hesabına giriş yap.");
         };
@@ -78,7 +78,7 @@ public class MainForm : RibbonForm
         Ribbon = _ribbon;
         StatusBar = _status;
 
-        AuthService.SessionChanged += (_, _) => UpdateStatus();
+        AppServices.Auth.SessionChanged += (_, _) => UpdateStatus();
         UpdateStatus();
         Show("discover", () => new DiscoverView());
     }
@@ -117,7 +117,7 @@ public class MainForm : RibbonForm
 
     private void UpdateStatus()
     {
-        var u = AuthService.CurrentUser;
+        var u = AppServices.Auth.CurrentUser;
         _userInfo.Caption = u == null ? "👤 Misafir (satın almak için giriş yap)" : $"👤 {u.FullName}  ({u.Email})";
         _btnLogin.Caption = u == null ? "Giriş Yap" : "Çıkış Yap";
         _aiInfo.Caption = AiService.HasExplicitKey

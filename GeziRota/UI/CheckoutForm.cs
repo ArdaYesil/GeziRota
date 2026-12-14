@@ -53,7 +53,7 @@ public class CheckoutForm : XtraForm
         var user = new LabelControl
         {
             Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.Vertical, Padding = new Padding(0, 0, 0, 6),
-            Text = $"Yolcu / misafir: {AuthService.CurrentUser!.FullName}  ({AuthService.CurrentUser.Email})"
+            Text = $"Yolcu / misafir: {AppServices.Auth.CurrentUser!.FullName}  ({AppServices.Auth.CurrentUser.Email})"
         };
 
         _payment.Properties.Items.AddRange([
@@ -89,7 +89,7 @@ public class CheckoutForm : XtraForm
         if (!_accept.Checked) { Ui.Warn(this, "Devam etmek için onay kutusunu işaretle."); return; }
         try
         {
-            var code = TravelRepository.CreateBookings(AuthService.CurrentUser!.Id, _items);
+            var code = AppServices.Bookings.Create(AppServices.Auth.CurrentUser!.Id, _items);
             Ui.Info(this,
                 $"Satın alma tamamlandı! 🎉\n\nRezervasyon kodun: {code}\nToplam: {_items.Sum(i => i.Total):#,##0} ₺\n\n" +
                 "Ayrıntıları \"Rezervasyonlarım\" ekranında görebilirsin.", "Satın alındı");

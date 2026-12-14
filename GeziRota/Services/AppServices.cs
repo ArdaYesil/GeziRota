@@ -1,0 +1,39 @@
+using GeziRota.Data;
+
+namespace GeziRota.Services;
+
+/// <summary>
+/// Uygulamanın nesneleri tek yerde kurulur (composition root). Sınıflar birbirine
+/// yapıcı (constructor) üzerinden arayüz olarak verilir; ekranlar buradaki arayüzleri kullanır.
+/// </summary>
+public static class AppServices
+{
+    public static ICityRepository Cities { get; private set; } = null!;
+    public static ITripRepository Trips { get; private set; } = null!;
+    public static IHotelRepository Hotels { get; private set; } = null!;
+    public static IBookingRepository Bookings { get; private set; } = null!;
+    public static IPlanRepository Plans { get; private set; } = null!;
+    public static IAuthService Auth { get; private set; } = null!;
+    public static IPackageService Packages { get; private set; } = null!;
+    public static RecommendationEngine Recommender { get; private set; } = null!;
+
+    /// <summary>Veritabanını hazırlar ve servisleri oluşturur. Uygulama başında bir kez çağrılır.</summary>
+    public static void Initialize()
+    {
+        Database.Initialize();
+
+        var cities = new CityRepository();
+        Cities = cities;
+        Trips = new TripRepository(cities);
+        Hotels = new HotelRepository();
+        Bookings = new BookingRepository();
+        Plans = new PlanRepository();
+        Auth = new AuthService(new UserRepository());
+        Packages = new PackageService();
+
+        // Önce Claude denenir, olmazsa çevrimdışı motor devreye girer
+        Recommender = new RecommendationEngine(
+            primary: new ClaudeRecommendationService(cities),
+            fallback: new OfflineRecommendationService(cities));
+    }
+}

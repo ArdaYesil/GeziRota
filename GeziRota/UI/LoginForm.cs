@@ -19,9 +19,9 @@ public class LoginForm : XtraForm
     /// <summary>Kullanıcı giriş yapmamışsa pencereyi açar. Giriş yapıldıysa true döner.</summary>
     public static bool EnsureLoggedIn(IWin32Window? owner, string? reason = null)
     {
-        if (AuthService.IsLoggedIn) return true;
+        if (AppServices.Auth.IsLoggedIn) return true;
         using var f = new LoginForm(reason);
-        return f.ShowDialog(owner) == DialogResult.OK && AuthService.IsLoggedIn;
+        return f.ShowDialog(owner) == DialogResult.OK && AppServices.Auth.IsLoggedIn;
     }
 
     public LoginForm(string? reason = null)
@@ -81,7 +81,7 @@ public class LoginForm : XtraForm
 
     private void DoLogin()
     {
-        if (AuthService.Login(_loginEmail.Text, _loginPass.Text, out var error))
+        if (AppServices.Auth.Login(_loginEmail.Text, _loginPass.Text, out var error))
         {
             DialogResult = DialogResult.OK;
             Close();
@@ -92,9 +92,9 @@ public class LoginForm : XtraForm
     private void DoRegister()
     {
         if (_regPass.Text != _regPass2.Text) { Ui.Warn(this, "Şifreler aynı değil."); return; }
-        if (!AuthService.Register(_regName.Text, _regEmail.Text, _regPass.Text, out var error)) { Ui.Warn(this, error); return; }
-        AuthService.Login(_regEmail.Text, _regPass.Text, out _);
-        Ui.Info(this, $"Hoş geldin {AuthService.CurrentUser?.FullName}! Hesabın oluşturuldu.");
+        if (!AppServices.Auth.Register(_regName.Text, _regEmail.Text, _regPass.Text, out var error)) { Ui.Warn(this, error); return; }
+        AppServices.Auth.Login(_regEmail.Text, _regPass.Text, out _);
+        Ui.Info(this, $"Hoş geldin {AppServices.Auth.CurrentUser?.FullName}! Hesabın oluşturuldu.");
         DialogResult = DialogResult.OK;
         Close();
     }

@@ -30,9 +30,9 @@ public abstract class AccountViewBase : XtraUserControl
         Controls.Add(_loginPanel);
         Controls.Add(Ui.Header(title));
 
-        AuthService.SessionChanged += OnSession;
+        AppServices.Auth.SessionChanged += OnSession;
         CheckoutForm.Purchased += OnSession;
-        Disposed += (_, _) => { AuthService.SessionChanged -= OnSession; CheckoutForm.Purchased -= OnSession; };
+        Disposed += (_, _) => { AppServices.Auth.SessionChanged -= OnSession; CheckoutForm.Purchased -= OnSession; };
         Load += (_, _) => RefreshView();
     }
 
@@ -40,9 +40,9 @@ public abstract class AccountViewBase : XtraUserControl
 
     public void RefreshView()
     {
-        _loginPanel.Visible = !AuthService.IsLoggedIn;
-        Content.Visible = AuthService.IsLoggedIn;
-        if (AuthService.IsLoggedIn) LoadData(AuthService.CurrentUser!.Id);
+        _loginPanel.Visible = !AppServices.Auth.IsLoggedIn;
+        Content.Visible = AppServices.Auth.IsLoggedIn;
+        if (AppServices.Auth.IsLoggedIn) LoadData(AppServices.Auth.CurrentUser!.Id);
     }
 
     protected abstract void LoadData(int userId);
@@ -75,7 +75,7 @@ public class BookingsView : AccountViewBase
         Content.Controls.Add(_grid);
     }
 
-    protected override void LoadData(int userId) => _grid.DataSource = TravelRepository.GetBookings(userId);
+    protected override void LoadData(int userId) => _grid.DataSource = AppServices.Bookings.GetByUser(userId);
 
     private void Cancel(Booking b)
     {
@@ -83,8 +83,8 @@ public class BookingsView : AccountViewBase
         if (b.StartDate < DateTime.Now) { Ui.Warn(FindForm(), "Geçmiş tarihli rezervasyon iptal edilemez."); return; }
         if (XtraMessageBox.Show(FindForm(), $"{b.Pnr} kodlu rezervasyon iptal edilsin mi?\n{b.Title}", "İptal",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        TravelRepository.CancelBooking(AuthService.CurrentUser!.Id, b.Id);
-        LoadData(AuthService.CurrentUser.Id);
+        AppServices.Bookings.Cancel(AppServices.Auth.CurrentUser!.Id, b.Id);
+        LoadData(AppServices.Auth.CurrentUser.Id);
     }
 }
 
@@ -116,7 +116,7 @@ public class PlansView : AccountViewBase
 
     protected override void LoadData(int userId)
     {
-        var plans = TravelRepository.GetPlans(userId);
+        var plans = AppServices.Plans.GetByUser(userId);
         _grid.DataSource = plans;
         _memo.Text = plans.FirstOrDefault()?.PlanText.Replace("\n", Environment.NewLine) ??
                      "Henüz kayıtlı planın yok. \"Keşfet\" ekranında bir öneri alıp \"Planı Kaydet\"e basabilirsin.";
@@ -125,7 +125,7 @@ public class PlansView : AccountViewBase
     private void Delete(TravelPlan p)
     {
         if (XtraMessageBox.Show(FindForm(), $"\"{p.Title}\" planı silinsin mi?", "Sil", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        TravelRepository.DeletePlan(AuthService.CurrentUser!.Id, p.Id);
-        LoadData(AuthService.CurrentUser.Id);
+        AppServices.Plans.Delete(AppServices.Auth.CurrentUser!.Id, p.Id);
+        LoadData(AppServices.Auth.CurrentUser.Id);
     }
 }

@@ -6,20 +6,18 @@ namespace GeziRota.Services;
 /// İnternet / API anahtarı yokken devreye giren kural tabanlı öneri motoru.
 /// İlgi alanı, mevsim, mesafe ve bütçeye göre puanlar; sürpriz modda puanlı rastgele seçer.
 /// </summary>
-public static class OfflineRecommender
+public sealed class OfflineRecommendationService(ICityRepository cities) : RecommendationServiceBase(cities)
 {
-    public static List<Recommendation> Recommend(TripRequest req)
-    {
-        var season = req.Start.Month switch
-        {
-            12 or 1 or 2 => "Kış",
-            3 or 4 or 5 => "İlkbahar",
-            6 or 7 or 8 => "Yaz",
-            _ => "Sonbahar"
-        };
+    public override string Name => "Çevrimdışı öneri";
 
-        var scored = TravelRepository.Cities
-            .Where(c => c.Id != req.Origin.Id && (!req.DomesticOnly || c.IsDomestic) && Reachable(req.Origin, c))
+    public override Task<List<Recommendation>> RecommendAsync(TripRequest req, CancellationToken ct) =>
+        Task.FromResult(Recommend(req));
+
+    public List<Recommendation> Recommend(TripRequest req)
+    {
+        var season = SeasonOf(req.Start);
+        var scored = Candidates(req)
+            .Where(c => Reachable(req.Origin, c))
             .Select(c => (city: c, score: Score(c, req, season)))
             .OrderByDescending(x => x.score)
             .ToList();
@@ -39,18 +37,12 @@ public static class OfflineRecommender
             }
             picked = [chosen.city];
         }
-        else picked = scored.Take(3).Select(x => x.city).ToList();
+        else picked = scored.Take(CountFor(req)).Select(x => x.city).ToList();
 
         return picked.Select(c => Build(c, req, season)).ToList();
     }
 
-    private static bool Reachable(City a, City b)
-    {
-        var km = TravelRepository.Distance(a, b);
-        return (a.HasAirport && b.HasAirport && km > 250) || (a.IsDomestic && b.IsDomestic && km < 1600);
-    }
-
-    private static double Score(City c, TripRequest req, string season)
+    private double Score(City c, TripRequest req, string season)
     {
         double s = 10;
         foreach (var i in req.Interests)
@@ -59,7 +51,7 @@ public static class OfflineRecommender
         if (season == "Kış" && c.TagList.Contains("deniz") && c.IsDomestic) s -= 12;
         if (season != "Kış" && c.TagList.Contains("kayak") && !c.TagList.Contains("tarih")) s -= 8;
 
-        var km = TravelRepository.Distance(req.Origin, c);
+        var km = Cities.Distance(req.Origin, c);
         if (req.Budget > 0)
         {
             var perPerson = (double)req.Budget / Math.Max(1, req.People);
@@ -73,7 +65,7 @@ public static class OfflineRecommender
         return s;
     }
 
-    private static Recommendation Build(City c, TripRequest req, string season)
+    private Recommendation Build(City c, TripRequest req, string season)
     {
         var matching = req.Interests.Where(i => c.TagList.Contains(i, StringComparer.OrdinalIgnoreCase)).ToList();
         var reason = c.Description;
@@ -103,7 +95,7 @@ public static class OfflineRecommender
             Highlights = attractions.Take(4).ToList(),
             DailyPlan = plan,
             EstimatedDailyCost = c.IsDomestic ? 1500 : 3500,
-            Source = "Çevrimdışı öneri"
+            Source = Name
         };
     }
 }

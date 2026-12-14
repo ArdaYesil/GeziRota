@@ -1,7 +1,6 @@
 using System.Globalization;
 using DevExpress.AIIntegration;
 using DevExpress.LookAndFeel;
-using GeziRota.Data;
 using GeziRota.Services;
 using GeziRota.UI;
 
@@ -23,7 +22,8 @@ internal static class Program
         DevExpress.UserSkins.BonusSkins.Register();
         UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXI);
 
-        Database.Initialize();
+        // Veritabanı + repository ve servis nesneleri
+        AppServices.Initialize();
 
         // Gömülü AI: DevExpress AI bileşenleri (AIChatControl) Claude'u kullanır
         AIExtensionsContainerDesktop.Default.RegisterChatClient(AiService.CreateChatClient());

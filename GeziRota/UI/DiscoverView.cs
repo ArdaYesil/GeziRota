@@ -61,13 +61,13 @@ public class DiscoverView : XtraUserControl
         Dock = DockStyle.Fill;
 
         // ---- Sol: istek formu
-        _origin.Properties.DataSource = TravelRepository.Cities.Where(c => c.IsDomestic).ToList();
+        _origin.Properties.DataSource = AppServices.Cities.All.Where(c => c.IsDomestic).ToList();
         _origin.Properties.DisplayMember = nameof(City.Name);
         _origin.Properties.ValueMember = nameof(City.Id);
         _origin.Properties.Columns.Add(new LookUpColumnInfo(nameof(City.Name), "Şehir"));
         _origin.Properties.Columns.Add(new LookUpColumnInfo(nameof(City.Region), "Bölge"));
         _origin.Properties.NullText = "";
-        _origin.EditValue = TravelRepository.Cities.First(c => c.Name == "İstanbul").Id;
+        _origin.EditValue = AppServices.Cities.All.First(c => c.Name == "İstanbul").Id;
 
         _start.DateTime = DateTime.Today.AddDays(14);
         _end.DateTime = DateTime.Today.AddDays(18);
@@ -237,7 +237,7 @@ public class DiscoverView : XtraUserControl
 
     private TripRequest? BuildRequest(bool surprise)
     {
-        var origin = TravelRepository.CityById(Convert.ToInt32(_origin.EditValue ?? 0));
+        var origin = AppServices.Cities.GetById(Convert.ToInt32(_origin.EditValue ?? 0));
         if (origin == null) { Ui.Warn(FindForm(), "Kalkış şehrini seç."); return null; }
         if (_start.DateTime.Date < DateTime.Today) { Ui.Warn(FindForm(), "Gidiş tarihi bugünden önce olamaz."); return null; }
         if (_end.DateTime.Date <= _start.DateTime.Date) { Ui.Warn(FindForm(), "Dönüş tarihi gidişten sonra olmalı."); return null; }
@@ -267,7 +267,7 @@ public class DiscoverView : XtraUserControl
         SetBusy(true);
         try
         {
-            var (list, warning) = await AiService.RecommendAsync(req, _cts.Token);
+            var (list, warning) = await AppServices.Recommender.RecommendAsync(req, _cts.Token);
             _lastRequest = req;
             _warning.Text = warning ?? "";
             _warning.Visible = warning != null;
@@ -300,16 +300,16 @@ public class DiscoverView : XtraUserControl
         var req = _lastRequest;
         var city = rec.City;
 
-        var outTrips = TravelRepository.SearchTrips(req.Origin.Id, city.Id, req.Start);
-        var backTrips = TravelRepository.SearchTrips(city.Id, req.Origin.Id, req.End);
+        var outTrips = AppServices.Trips.Search(req.Origin.Id, city.Id, req.Start);
+        var backTrips = AppServices.Trips.Search(city.Id, req.Origin.Id, req.End);
         backTrips.ForEach(t => t.Direction = "Dönüş");
-        var hotels = TravelRepository.SearchHotels(city.Id, req.Start, req.End, req.People);
+        var hotels = AppServices.Hotels.Search(city.Id, req.Start, req.End, req.People);
 
         _tripGrid.DataSource = outTrips.Concat(backTrips).ToList();
         _hotelGrid.DataSource = hotels;
         _planMemo.Text = rec.PlanText().Replace("\n", Environment.NewLine);
 
-        _package = TravelRepository.SuggestPackage(req, city, outTrips, backTrips, hotels);
+        _package = AppServices.Packages.Suggest(req, outTrips, backTrips, hotels);
         var (o, b, h) = _package;
         var rooms = Math.Max(1, (req.People + 1) / 2);
 
@@ -372,7 +372,7 @@ public class DiscoverView : XtraUserControl
     {
         if (_current == null || _lastRequest == null) { Ui.Info(FindForm(), "Önce bir öneri al."); return; }
         if (!LoginForm.EnsureLoggedIn(FindForm(), "Planını kaydetmek için giriş yapmalısın.")) return;
-        TravelRepository.SavePlan(AuthService.CurrentUser!.Id, _current, _lastRequest);
+        AppServices.Plans.Add(AppServices.Auth.CurrentUser!.Id, _current, _lastRequest);
         Ui.Info(FindForm(), "Plan kaydedildi. \"Gezi Planlarım\" ekranından ulaşabilirsin.");
     }
 }

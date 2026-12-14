@@ -22,8 +22,8 @@ public class TicketSearchView : XtraUserControl
     public TicketSearchView()
     {
         Dock = DockStyle.Fill;
-        _from.EditValue = TravelRepository.Cities.First(c => c.Name == "İstanbul").Id;
-        _to.EditValue = TravelRepository.Cities.First(c => c.Name == "Antalya").Id;
+        _from.EditValue = AppServices.Cities.All.First(c => c.Name == "İstanbul").Id;
+        _to.EditValue = AppServices.Cities.All.First(c => c.Name == "Antalya").Id;
         _date.DateTime = DateTime.Today.AddDays(7);
         _date.Properties.MinValue = DateTime.Today;
         _people.Properties.MinValue = 1; _people.Properties.MaxValue = 9; _people.Properties.IsFloatValue = false; _people.Value = 1;
@@ -66,7 +66,7 @@ public class TicketSearchView : XtraUserControl
         var from = Convert.ToInt32(_from.EditValue ?? 0);
         var to = Convert.ToInt32(_to.EditValue ?? 0);
         if (from == 0 || to == 0 || from == to) { Ui.Warn(FindForm(), "Farklı iki şehir seç."); return; }
-        var list = TravelRepository.SearchTrips(from, to, _date.DateTime, _type.Text);
+        var list = AppServices.Trips.Search(from, to, _date.DateTime, _type.Text);
         _grid.DataSource = list;
         _empty.Visible = list.Count == 0;
         _empty.Text = "Bu güzergâh ve tarih için sefer bulunamadı. (Yurt dışı şehirlere yalnızca uçak, yakın şehirler arasında uçak yoktur.)";
@@ -75,7 +75,7 @@ public class TicketSearchView : XtraUserControl
     internal static LookUpEdit CityLookUp()
     {
         var l = new LookUpEdit { Width = 170 };
-        l.Properties.DataSource = TravelRepository.Cities;
+        l.Properties.DataSource = AppServices.Cities.All;
         l.Properties.DisplayMember = nameof(City.Display);
         l.Properties.ValueMember = nameof(City.Id);
         l.Properties.Columns.Add(new LookUpColumnInfo(nameof(City.Display), "Şehir"));
@@ -114,7 +114,7 @@ public class HotelSearchView : XtraUserControl
     public HotelSearchView()
     {
         Dock = DockStyle.Fill;
-        _city.EditValue = TravelRepository.Cities.First(c => c.Name == "Kapadokya").Id;
+        _city.EditValue = AppServices.Cities.All.First(c => c.Name == "Kapadokya").Id;
         _in.DateTime = DateTime.Today.AddDays(7);
         _out.DateTime = DateTime.Today.AddDays(10);
         _in.Properties.MinValue = DateTime.Today;
@@ -146,6 +146,6 @@ public class HotelSearchView : XtraUserControl
     {
         if (_city.EditValue == null) { Ui.Warn(FindForm(), "Şehir seç."); return; }
         if (_out.DateTime.Date <= _in.DateTime.Date) { Ui.Warn(FindForm(), "Çıkış tarihi girişten sonra olmalı."); return; }
-        _grid.DataSource = TravelRepository.SearchHotels(Convert.ToInt32(_city.EditValue), _in.DateTime, _out.DateTime, (int)_people.Value);
+        _grid.DataSource = AppServices.Hotels.Search(Convert.ToInt32(_city.EditValue), _in.DateTime, _out.DateTime, (int)_people.Value);
     }
 }

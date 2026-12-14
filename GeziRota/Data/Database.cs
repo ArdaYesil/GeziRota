@@ -126,7 +126,7 @@ public static class Database
         tx.Commit();
 
         // Denemeler için hazır hesap: demo@gezirota.app / Demo123!
-        Services.AuthService.Register("Demo Kullanıcı", "demo@gezirota.app", "Demo123!", out _);
+        new Services.AuthService(new UserRepository()).Register("Demo Kullanıcı", "demo@gezirota.app", "Demo123!", out _);
     }
 
     private static void Exec(SqliteConnection con, string sql)
