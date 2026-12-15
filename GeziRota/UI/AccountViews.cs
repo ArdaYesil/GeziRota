@@ -73,6 +73,7 @@ public class BookingsView : AccountViewBase
                 e.Appearance.ForeColor = Color.Gray;
         };
         Content.Controls.Add(_grid);
+        Content.Controls.Add(Ui.ExportBar(_grid, "Rezervasyonlarim"));
     }
 
     protected override void LoadData(int userId) => _grid.DataSource = AppServices.Bookings.GetByUser(userId);
@@ -113,6 +114,7 @@ public class PlansView : AccountViewBase
         split.Panel2.Controls.Add(_memo);
         split.SplitterPosition = 740;
         Content.Controls.Add(split);
+        Content.Controls.Add(Ui.ExportBar(_grid, "GeziPlanlarim"));
     }
 
     protected override void LoadData(int userId)

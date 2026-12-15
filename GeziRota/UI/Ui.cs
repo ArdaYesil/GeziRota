@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using DevExpress.Utils;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
@@ -69,6 +70,54 @@ public static class Ui
         {
             if (view.GetFocusedRow() is T item) onClick(item);
         };
+    }
+
+    /// <summary>Tablodaki görünür satırları Excel (.xlsx) ya da PDF dosyasına aktarır.</summary>
+    public static void ExportGrid(GridControl grid, IWin32Window? owner, string baseName, bool pdf)
+    {
+        if (grid.MainView is not GridView view || view.RowCount == 0) { Warn(owner, "Aktarılacak kayıt yok."); return; }
+
+        using var dlg = new SaveFileDialog
+        {
+            Filter = pdf ? "PDF dosyası (*.pdf)|*.pdf" : "Excel dosyası (*.xlsx)|*.xlsx",
+            FileName = $"{baseName}_{DateTime.Now:yyyy-MM-dd}",
+            Title = pdf ? "PDF olarak kaydet" : "Excel olarak kaydet"
+        };
+        if (dlg.ShowDialog(owner) != DialogResult.OK) return;
+
+        // Satır düğmeleri (İptal Et, Sil...) dosyada boş sütun olarak çıkmasın
+        var actions = view.Columns.Where(c => c.FieldName.StartsWith("_action_") && c.Visible).ToList();
+        actions.ForEach(c => c.Visible = false);
+        try
+        {
+            if (pdf)
+            {
+                view.OptionsPrint.AutoWidth = true;
+                grid.ExportToPdf(dlg.FileName);
+            }
+            else grid.ExportToXlsx(dlg.FileName);
+
+            if (XtraMessageBox.Show(owner, $"Dosya kaydedildi:\n{dlg.FileName}\n\nŞimdi açılsın mı?", "Dışa Aktar",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
+        }
+        catch (IOException ex) { Warn(owner, "Dosya yazılamadı (başka bir programda açık olabilir): " + ex.Message); }
+        catch (Exception ex) { Warn(owner, "Dışa aktarılamadı: " + ex.Message); }
+        finally { actions.ForEach(c => c.Visible = true); }
+    }
+
+    /// <summary>Tablonun üstüne "Excel'e Aktar" ve "PDF'e Aktar" düğmeleri olan bir şerit.</summary>
+    public static Control ExportBar(GridControl grid, string baseName, params SimpleButton[] extra)
+    {
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 46, Padding = new Padding(8, 6, 8, 0), WrapContents = false };
+        var excel = Button("📊  Excel'e Aktar", (_, _) => ExportGrid(grid, grid.FindForm(), baseName, false));
+        var pdf = Button("📄  PDF'e Aktar", (_, _) => ExportGrid(grid, grid.FindForm(), baseName, true));
+        foreach (var b in extra.Concat([excel, pdf]))
+        {
+            b.Width = 150;
+            bar.Controls.Add(b);
+        }
+        return bar;
     }
 
     public static void Info(IWin32Window? owner, string text, string caption = "GeziRota") =>
