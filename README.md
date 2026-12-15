@@ -38,8 +38,9 @@ düşer ve üstte sarı bir uyarı gösterir; uygulama çalışmaya devam eder. 
 | Bilet Ara | Uçak / otobüs / tren seferi arama ve satın alma |
 | Otel Ara | Şehir ve tarihe göre otel arama, rezervasyon |
 | AI Asistan | DevExpress **AIChatControl** + Claude ile sohbet |
-| Rezervasyonlarım | Satın alınan bilet/oteller, PNR, koltuk, iptal (giriş gerekir) |
-| Gezi Planlarım | Kaydedilen AI planları (giriş gerekir) |
+| Rezervasyonlarım | Satın alınan bilet/oteller, PNR, koltuk, iptal; **Excel / PDF'e aktarma** (giriş gerekir) |
+| Gezi Planlarım | Kaydedilen AI planları; başlık, tarih ve metin **düzenleme**, silme, Excel / PDF'e aktarma (giriş gerekir) |
+| Profilim | Ad soyad / e-posta güncelleme ve şifre değiştirme |
 
 Satın alma ve plan kaydetme **giriş yapmadan yapılamaz**; giriş yoksa giriş/kayıt penceresi açılır.
 Ödeme demo amaçlıdır, gerçek ödeme alınmaz.
@@ -48,16 +49,35 @@ Satın alma ve plan kaydetme **giriş yapmadan yapılamaz**; giriş yoksa giriş
 
 ```
 GeziRota/
-  Program.cs              Başlangıç: tema, veritabanı, AI kaydı
-  Models/Models.cs        City, Trip, Hotel, Booking, Recommendation...
-  Data/Database.cs        SQLite şeması + ilk veriler
-  Data/SeedData.cs        34 şehir (22 yurt içi, 12 yurt dışı) ve otel üretimi
-  Services/AuthService.cs Kayıt / giriş (PBKDF2-SHA256 şifre özeti)
-  Services/TravelRepository.cs  Sefer üretimi, arama, paket önerisi, rezervasyon
-  Services/AiService.cs   Claude ile öneri (JSON şemalı çıktı) + sohbet istemcisi
-  Services/OfflineRecommender.cs  İnternetsiz yedek öneri motoru
-  UI/                     MainForm (Ribbon), DiscoverView, arama ekranları, giriş, ödeme
+  Program.cs                    Başlangıç: tema, servisler, AI kaydı
+  Models/Models.cs              City, Trip, Hotel, Booking, TravelPlan, TripRequest (doğrulamalı) ...
+  Data/Database.cs              SQLite şeması + ilk veriler
+  Data/SeedData.cs              34 şehir (22 yurt içi, 12 yurt dışı) ve otel üretimi
+  Data/RepositoryBase.cs        Tüm repository'lerin soyut tabanı (bağlantı, parametreli komut)
+  Data/Repositories/            City, Trip, Hotel, Booking, Plan, User repository sınıfları
+  Services/Contracts.cs         Arayüzler: ICityRepository, IBookingRepository, IAuthService, IRecommendationService ...
+  Services/AppServices.cs       Nesnelerin kurulduğu yer (composition root)
+  Services/AuthService.cs       Kayıt / giriş / profil, PBKDF2-SHA256 şifre özeti
+  Services/RecommendationServiceBase.cs  Öneri motorlarının soyut tabanı + yedekli RecommendationEngine
+  Services/ClaudeRecommendationService.cs   Claude ile öneri (JSON şemalı çıktı)
+  Services/OfflineRecommendationService.cs  İnternetsiz yedek öneri motoru
+  Services/PackageService.cs    "Bu bileti alırsan burada kalırsın" paket seçimi
+  Services/AiService.cs         Claude istemcisi + AI Asistan sohbet istemcisi
+  UI/                           MainForm (Ribbon), Keşfet, arama ekranları, giriş, ödeme, profil, plan düzenleme
 ```
+
+## Nesne yönelimli tasarım
+
+- **Arayüzler ve çok biçimlilik:** `ClaudeRecommendationService` ve `OfflineRecommendationService` aynı
+  `IRecommendationService` arayüzünü uygular. `RecommendationEngine` hangisinin çalıştığını bilmeden önce
+  birincili dener, hata olursa yedeğe geçer.
+- **Kalıtım ve soyut sınıflar:** `RepositoryBase` (6 repository), `RecommendationServiceBase` (2 öneri motoru),
+  `AccountViewBase` (Rezervasyonlarım ve Gezi Planlarım ekranları) soyut taban sınıflardır; alt sınıflar
+  `TableName`, `RecommendAsync`, `LoadData` gibi üyeleri override eder.
+- **Kapsülleme:** `TripRequest`, `CartItem` ve `TravelPlan` geçersiz değerleri (kişi sayısı, bütçe, tarih,
+  başlık) kabul etmez; şifre özeti `PasswordHash` sınıfında saklanır ve dışarıya yalnızca `Verify` açılır.
+- **Bağımlılıkların dışarıdan verilmesi:** Servisler ihtiyaç duydukları repository'yi yapıcıda arayüz olarak alır
+  (`AuthService(IUserRepository)`, `TripRepository(ICityRepository)`); hepsi `AppServices` içinde kurulur.
 
 Seferler gerçek değildir: bir güzergâh/gün ilk arandığında mesafeye göre sabit tohumla üretilip
 veritabanına yazılır; satılan koltuklar düşülür.
