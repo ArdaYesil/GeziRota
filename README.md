@@ -15,7 +15,9 @@ Ya da `GeziRota.slnx` dosyasını Visual Studio'da açıp F5. DevExpress 26.1 bi
 - .NET 10, DevExpress 26.1.7 (WinForms), SQLite
 - Veritabanı ilk açılışta otomatik oluşur: `%LOCALAPPDATA%\GeziRota\gezirota.db`
   (silinirse bir sonraki açılışta yeniden kurulur)
-- Hazır deneme hesabı: **demo@gezirota.app / Demo123!** (ya da "Kayıt Ol" ile yeni hesap)
+- Hazır hesap yoktur: ilk açılışta **Giriş Yap → Kayıt Ol** ile hesap oluşturulur.
+  Repoda hiçbir şifre, API anahtarı ya da bağlantı dizesi tutulmaz; API anahtarı yalnızca
+  bilgisayardaki `%LOCALAPPDATA%\GeziRota\settings.json` dosyasına yazılır.
 
 ## Yapay zekâ (Claude)
 
