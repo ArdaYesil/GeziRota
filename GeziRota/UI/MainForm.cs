@@ -13,6 +13,7 @@ public class MainForm : RibbonForm
     private readonly PanelControl _host = new() { Dock = DockStyle.Fill, BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder };
     private readonly Dictionary<string, Control> _views = new();
     private readonly BarButtonItem _btnLogin;
+    private readonly BarButtonItem _btnProfile;
     private readonly BarStaticItem _userInfo = new();
     private readonly BarStaticItem _aiInfo = new();
     private readonly List<BarButtonItem> _navButtons = new();
@@ -56,6 +57,16 @@ public class MainForm : RibbonForm
             else LoginForm.EnsureLoggedIn(this, "GeziRota hesabına giriş yap.");
         };
         account.ItemLinks.Add(_btnLogin);
+
+        _btnProfile = new BarButtonItem(_ribbon.Manager, "Profilim") { RibbonStyle = RibbonItemStyles.Large };
+        _btnProfile.ImageOptions.SvgImage = Icons.User;
+        _btnProfile.ItemClick += (_, _) =>
+        {
+            if (!LoginForm.EnsureLoggedIn(this, "Profilini görmek için giriş yap.")) return;
+            using var f = new ProfileForm();
+            f.ShowDialog(this);
+        };
+        account.ItemLinks.Add(_btnProfile);
 
         var settings = new BarButtonItem(_ribbon.Manager, "Ayarlar") { RibbonStyle = RibbonItemStyles.Large };
         settings.ImageOptions.SvgImage = Icons.Settings;
@@ -120,6 +131,7 @@ public class MainForm : RibbonForm
         var u = AppServices.Auth.CurrentUser;
         _userInfo.Caption = u == null ? "👤 Misafir (satın almak için giriş yap)" : $"👤 {u.FullName}  ({u.Email})";
         _btnLogin.Caption = u == null ? "Giriş Yap" : "Çıkış Yap";
+        _btnProfile.Enabled = u != null;
         _aiInfo.Caption = AiService.HasExplicitKey
             ? $"🤖 Yapay zekâ: Claude ({AiService.Model})"
             : "🤖 Yapay zekâ: API anahtarı yok – ant oturumu denenir, yoksa çevrimdışı öneri";

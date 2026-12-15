@@ -101,6 +101,7 @@ public class PlansView : AccountViewBase
         Ui.Col(_view, nameof(TravelPlan.Title), "Plan", 260);
         Ui.Col(_view, nameof(TravelPlan.StartDate), "Gidiş", 90, "dd.MM.yyyy");
         Ui.Col(_view, nameof(TravelPlan.EndDate), "Dönüş", 90, "dd.MM.yyyy");
+        Ui.AddActionColumn<TravelPlan>(_grid, _view, "Düzenle", Edit);
         Ui.AddActionColumn<TravelPlan>(_grid, _view, "Sil", Delete);
         _view.FocusedRowChanged += (_, _) =>
             _memo.Text = (_view.GetFocusedRow() as TravelPlan)?.PlanText.Replace("\n", Environment.NewLine) ?? "";
@@ -110,7 +111,7 @@ public class PlansView : AccountViewBase
         var split = new SplitContainerControl { Dock = DockStyle.Fill };
         split.Panel1.Controls.Add(_grid);
         split.Panel2.Controls.Add(_memo);
-        split.SplitterPosition = 640;
+        split.SplitterPosition = 740;
         Content.Controls.Add(split);
     }
 
@@ -120,6 +121,12 @@ public class PlansView : AccountViewBase
         _grid.DataSource = plans;
         _memo.Text = plans.FirstOrDefault()?.PlanText.Replace("\n", Environment.NewLine) ??
                      "Henüz kayıtlı planın yok. \"Keşfet\" ekranında bir öneri alıp \"Planı Kaydet\"e basabilirsin.";
+    }
+
+    private void Edit(TravelPlan p)
+    {
+        using var f = new PlanEditForm(p);
+        if (f.ShowDialog(FindForm()) == DialogResult.OK) LoadData(AppServices.Auth.CurrentUser!.Id);
     }
 
     private void Delete(TravelPlan p)
