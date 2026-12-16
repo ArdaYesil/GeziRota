@@ -10,13 +10,9 @@ public class AssistantView : XtraUserControl
     public AssistantView()
     {
         Dock = DockStyle.Fill;
-        var tip = new LabelControl
-        {
-            Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.Vertical, Padding = new Padding(12, 0, 12, 8),
-            Text = "Gezi fikri, rota, bavul listesi ya da bütçe sor. Örn: \"Şubatta 3 günlük, 15 bin TL'ye kar görebileceğim bir yer?\""
-        };
-        tip.Appearance.ForeColor = Color.Gray;
+        Theme.Back(this, Theme.Background);
 
+        Control content;
         try
         {
             var chat = new AIChatControl
@@ -27,17 +23,18 @@ public class AssistantView : XtraUserControl
             };
             chat.MarkdownConvert += (_, e) =>
                 e.HtmlText = (Microsoft.AspNetCore.Components.MarkupString)Markdown.ToHtml(e.MarkdownText);
-            Controls.Add(chat);
+            content = chat;
         }
         catch (Exception ex)
         {
-            Controls.Add(new LabelControl
+            content = new LabelControl
             {
-                Dock = DockStyle.Fill, Padding = new Padding(20), AutoSizeMode = LabelAutoSizeMode.None,
+                Padding = new Padding(20), AutoSizeMode = LabelAutoSizeMode.None,
                 Text = "Sohbet asistanı açılamadı: " + ex.Message
-            });
+            };
         }
-        Controls.Add(tip);
-        Controls.Add(Ui.Header("🤖 AI Seyahat Asistanı"));
+        Controls.Add(Ui.Card(content));
+        Controls.Add(Ui.Header("🤖 AI Seyahat Asistanı",
+            "Gezi fikri, rota, bavul listesi ya da bütçe sor. Örn: \"Şubatta 3 günlük, 15 bin TL'ye kar görebileceğim bir yer?\""));
     }
 }

@@ -1,139 +1,256 @@
-using DevExpress.XtraBars;
-using DevExpress.XtraBars.Ribbon;
+﻿using DevExpress.XtraBars.Navigation;
 using DevExpress.XtraEditors;
 using GeziRota.Services;
 
 namespace GeziRota.UI;
 
-/// <summary>Ana pencere: Ribbon menü + içerik alanı + durum çubuğu.</summary>
-public class MainForm : RibbonForm
+/// <summary>Ana pencere: solda koyu turkuaz menü, sağda açık renkli içerik alanı.</summary>
+public class MainForm : XtraForm
 {
-    private readonly RibbonControl _ribbon = new();
-    private readonly RibbonStatusBar _status = new();
+    private const int SideWidth = 256;
+
+    private readonly AccordionControl _menu = new() { Dock = DockStyle.Fill };
     private readonly PanelControl _host = new() { Dock = DockStyle.Fill, BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder };
     private readonly Dictionary<string, Control> _views = new();
-    private readonly BarButtonItem _btnLogin;
-    private readonly BarButtonItem _btnProfile;
-    private readonly BarStaticItem _userInfo = new();
-    private readonly BarStaticItem _aiInfo = new();
-    private readonly List<BarButtonItem> _navButtons = new();
+    private readonly Dictionary<string, AccordionControlElement> _navItems = new();
+    private readonly LabelControl _userName = new();
+    private readonly LabelControl _aiInfo = new();
+    private readonly SimpleButton _btnLogin;
+    private AccordionControlElement? _profileItem;
+    private AccordionControlElement? _accountGroup;
+
+    /// <summary>Yalnızca giriş yapmış kullanıcıya açık sayfalar.</summary>
+    private static readonly string[] AccountKeys = ["bookings", "plans"];
+    private string? _currentKey;
+    private const string LoginKey = "login";
+    private string _returnKey = "discover";
+    private Action? _afterLogin;
 
     public MainForm()
     {
         Text = "GeziRota – Bilet & Tatil Planlayıcı";
         WindowState = FormWindowState.Maximized;
-        MinimumSize = new Size(1150, 720);
+        MinimumSize = new Size(Theme.Px(1200), Theme.Px(720));
+        Theme.Back(_host, Theme.Background);
 
-        _ribbon.Dock = DockStyle.Top;
-        _ribbon.ShowApplicationButton = DevExpress.Utils.DefaultBoolean.False;
-        _ribbon.ShowToolbarCustomizeItem = false;
-        _ribbon.RibbonStyle = RibbonControlStyle.Office2019;
-        _ribbon.ShowPageHeadersMode = ShowPageHeadersMode.Hide;
-        _status.Ribbon = _ribbon;
+        // ---- Menü
+        var gezi = Group("GEZİ");
+        gezi.Elements.Add(NavItem("Keşfet", "discover", () => new DiscoverView(), Icons.Discover));
+        gezi.Elements.Add(NavItem("Bilet Ara", "tickets", () => new TicketSearchView(), Icons.Ticket));
+        gezi.Elements.Add(NavItem("Otel Ara", "hotels", () => new HotelSearchView(), Icons.Hotel));
+        gezi.Elements.Add(NavItem("AI Asistan", "assistant", () => new AssistantView(), Icons.Assistant));
 
-        var page = new RibbonPage("GeziRota");
-        var nav = new RibbonPageGroup("Gezi") { AllowTextClipping = false };
-        var account = new RibbonPageGroup("Hesabım") { AllowTextClipping = false };
-        var other = new RibbonPageGroup("Uygulama") { AllowTextClipping = false };
-        page.Groups.AddRange([nav, account, other]);
-        _ribbon.Pages.Add(page);
-
-        nav.ItemLinks.Add(NavButton("Keşfet (AI)", "discover", () => new DiscoverView(), Icons.Discover));
-        nav.ItemLinks.Add(NavButton("Bilet Ara", "tickets", () => new TicketSearchView(), Icons.Ticket));
-        nav.ItemLinks.Add(NavButton("Otel Ara", "hotels", () => new HotelSearchView(), Icons.Hotel));
-        nav.ItemLinks.Add(NavButton("AI Asistan", "assistant", () => new AssistantView(), Icons.Assistant));
-        account.ItemLinks.Add(NavButton("Rezervasyonlarım", "bookings", () => new BookingsView(), Icons.Suitcase));
-        account.ItemLinks.Add(NavButton("Gezi Planlarım", "plans", () => new PlansView(), Icons.Map));
-
-        _btnLogin = new BarButtonItem(_ribbon.Manager, "Giriş Yap") { RibbonStyle = RibbonItemStyles.Large };
-        _btnLogin.ImageOptions.SvgImage = Icons.User;
-        _btnLogin.ItemClick += (_, _) =>
+        // Hesap bölümü yalnızca giriş yapılınca görünür (UpdateStatus)
+        var hesap = _accountGroup = Group("HESABIM");
+        hesap.Elements.Add(NavItem("Rezervasyonlarım", "bookings", () => new BookingsView(), Icons.Suitcase));
+        hesap.Elements.Add(NavItem("Gezi Planlarım", "plans", () => new PlansView(), Icons.Map));
+        void OpenProfile()
         {
-            if (AppServices.Auth.IsLoggedIn)
-            {
-                if (XtraMessageBox.Show(this, "Çıkış yapılsın mı?", "Çıkış", MessageBoxButtons.YesNo) == DialogResult.Yes)
-                    AppServices.Auth.Logout();
-            }
-            else LoginForm.EnsureLoggedIn(this, "GeziRota hesabına giriş yap.");
-        };
-        account.ItemLinks.Add(_btnLogin);
-
-        _btnProfile = new BarButtonItem(_ribbon.Manager, "Profilim") { RibbonStyle = RibbonItemStyles.Large };
-        _btnProfile.ImageOptions.SvgImage = Icons.User;
-        _btnProfile.ItemClick += (_, _) =>
-        {
-            if (!LoginForm.EnsureLoggedIn(this, "Profilini görmek için giriş yap.")) return;
             using var f = new ProfileForm();
             f.ShowDialog(this);
-        };
-        account.ItemLinks.Add(_btnProfile);
+        }
+        _profileItem = ActionItem("Profilim", Icons.User, () =>
+        {
+            if (LoginView.EnsureLoggedIn(this, "Profilini görmek için giriş yap.", OpenProfile)) OpenProfile();
+        });
+        hesap.Elements.Add(_profileItem);
 
-        var settings = new BarButtonItem(_ribbon.Manager, "Ayarlar") { RibbonStyle = RibbonItemStyles.Large };
-        settings.ImageOptions.SvgImage = Icons.Settings;
-        settings.ItemClick += (_, _) =>
+        var app = Group("UYGULAMA");
+        app.Elements.Add(ActionItem("Ayarlar", Icons.Settings, () =>
         {
             using var f = new SettingsForm();
             if (f.ShowDialog(this) == DialogResult.OK) UpdateStatus();
-        };
-        other.ItemLinks.Add(settings);
+        }));
 
-        var skins = new SkinDropDownButtonItem(_ribbon.Manager) { Caption = "Tema", RibbonStyle = RibbonItemStyles.Large };
-        other.ItemLinks.Add(skins);
+        _menu.Elements.AddRange([gezi, hesap, app]);
+        _menu.AllowItemSelection = true;
+        _menu.ExpandElementMode = ExpandElementMode.Multiple;
+        _menu.ScrollBarMode = ScrollBarMode.Hidden;
+        StyleMenu();
 
-        _status.ItemLinks.Add(_userInfo);
-        _status.ItemLinks.Add(_aiInfo);
+        // ---- Sol panel: logo + menü + kullanıcı kutusu
+        var side = new PanelControl { Dock = DockStyle.Left, Width = Theme.Px(SideWidth), BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder };
+        Theme.Back(side, Theme.PrimaryDark);
+        side.Controls.Add(_menu);
+        side.Controls.Add(Brand());
+        _btnLogin = Ui.AccentButton("Giriş Yap", (_, _) => ToggleLogin());
+        side.Controls.Add(UserBox());
 
         Controls.Add(_host);
-        Controls.Add(_status);
-        Controls.Add(_ribbon);
-        Ribbon = _ribbon;
-        StatusBar = _status;
+        Controls.Add(side);
 
         AppServices.Auth.SessionChanged += (_, _) => UpdateStatus();
         UpdateStatus();
-        Show("discover", () => new DiscoverView());
+        Show("discover");
     }
 
-    private BarButtonItem NavButton(string caption, string key, Func<Control> factory, DevExpress.Utils.Svg.SvgImage svg)
+    // ---------- Menü yapımı
+
+    private readonly Dictionary<string, Func<Control>> _factories = new();
+
+    private static AccordionControlElement Group(string text) =>
+        new(ElementStyle.Group) { Text = text, Expanded = true };
+
+    private AccordionControlElement NavItem(string text, string key, Func<Control> factory, DevExpress.Utils.Svg.SvgImage svg)
     {
-        var b = new BarButtonItem(_ribbon.Manager, caption)
-        {
-            RibbonStyle = RibbonItemStyles.Large,
-            ButtonStyle = BarButtonStyle.Check,
-            GroupIndex = 1,
-            Tag = key
-        };
-        b.ImageOptions.SvgImage = svg;
-        b.ItemClick += (_, _) => Show(key, factory);
-        _navButtons.Add(b);
-        return b;
+        var e = new AccordionControlElement(ElementStyle.Item) { Text = text, Tag = key, Height = Theme.Px(42) };
+        e.ImageOptions.SvgImage = svg;
+        e.ImageOptions.SvgImageSize = new Size(22, 22);
+        e.Click += (_, _) => Show(key);
+        _factories[key] = factory;
+        _navItems[key] = e;
+        return e;
     }
 
+    private AccordionControlElement ActionItem(string text, DevExpress.Utils.Svg.SvgImage svg, Action action)
+    {
+        var e = new AccordionControlElement(ElementStyle.Item) { Text = text, Height = Theme.Px(42) };
+        e.ImageOptions.SvgImage = svg;
+        e.ImageOptions.SvgImageSize = new Size(22, 22);
+        e.Click += (_, _) =>
+        {
+            action();
+            // Diyalog kapandıktan sonra seçim açık olan ekranda kalsın
+            if (_currentKey != null) _menu.SelectedElement = _navItems.GetValueOrDefault(_currentKey);
+        };
+        return e;
+    }
 
-    private void Show(string key, Func<Control> factory)
+    private void StyleMenu()
+    {
+        var a = _menu.Appearance;
+        a.AccordionControl.BackColor = Theme.PrimaryDark;
+        a.AccordionControl.Options.UseBackColor = true;
+
+        a.Group.Normal.ForeColor = Color.FromArgb(150, 196, 202);
+        a.Group.Normal.Font = new Font(Theme.FontName, 8.5f, FontStyle.Bold);
+        a.Group.Normal.Options.UseForeColor = a.Group.Normal.Options.UseFont = true;
+        a.Group.Hovered.ForeColor = Color.White;
+        a.Group.Hovered.Options.UseForeColor = true;
+
+        a.Item.Normal.ForeColor = Color.FromArgb(230, 242, 244);
+        a.Item.Normal.Font = new Font(Theme.FontName, 10f);
+        a.Item.Normal.Options.UseForeColor = a.Item.Normal.Options.UseFont = true;
+        a.Item.Hovered.BackColor = Color.FromArgb(18, 96, 110);
+        a.Item.Hovered.ForeColor = Color.White;
+        a.Item.Hovered.Options.UseBackColor = a.Item.Hovered.Options.UseForeColor = true;
+        a.Item.Pressed.BackColor = Theme.Primary;
+        a.Item.Pressed.ForeColor = Color.White;
+        a.Item.Pressed.Font = new Font(Theme.FontName, 10f, FontStyle.Bold);
+        a.Item.Pressed.Options.UseBackColor = a.Item.Pressed.Options.UseForeColor = a.Item.Pressed.Options.UseFont = true;
+    }
+
+    private static Control Brand()
+    {
+        var p = new PanelControl { Dock = DockStyle.Top, Height = Theme.Px(86), BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder, Padding = Theme.Px(20, 18, 12, 8) };
+        Theme.Back(p, Theme.PrimaryDark);
+        var sub = new LabelControl { Text = "Bilet && Tatil Planlayıcı", Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.None, Height = Theme.Px(20) };
+        sub.Appearance.ForeColor = Color.FromArgb(150, 196, 202);
+        sub.Appearance.Options.UseForeColor = true;
+        var logo = new LabelControl { Text = "✈ GeziRota", Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.None, Height = Theme.Px(36) };
+        logo.Appearance.Font = new Font(Theme.FontName, 18f, FontStyle.Bold);
+        logo.Appearance.ForeColor = Color.White;
+        logo.Appearance.Options.UseFont = logo.Appearance.Options.UseForeColor = true;
+        p.Controls.Add(sub);
+        p.Controls.Add(logo);
+        return p;
+    }
+
+    private Control UserBox()
+    {
+        var p = new PanelControl { Dock = DockStyle.Bottom, Height = Theme.Px(150), BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder, Padding = Theme.Px(16, 12, 16, 14) };
+        Theme.Back(p, Color.FromArgb(7, 58, 68));
+
+        _userName.Dock = DockStyle.Top;
+        _userName.AutoSizeMode = LabelAutoSizeMode.None;
+        _userName.Height = Theme.Px(24);
+        _userName.Appearance.Font = new Font(Theme.FontName, 10.5f, FontStyle.Bold);
+        _userName.Appearance.ForeColor = Color.White;
+        _userName.Appearance.Options.UseFont = _userName.Appearance.Options.UseForeColor = true;
+        _userName.Appearance.TextOptions.Trimming = DevExpress.Utils.Trimming.EllipsisCharacter;
+
+        _aiInfo.Dock = DockStyle.Top;
+        _aiInfo.AutoSizeMode = LabelAutoSizeMode.None;
+        _aiInfo.Height = Theme.Px(52);
+        _aiInfo.Appearance.ForeColor = Color.FromArgb(150, 196, 202);
+        _aiInfo.Appearance.Font = new Font(Theme.FontName, 8.5f);
+        _aiInfo.Appearance.Options.UseForeColor = _aiInfo.Appearance.Options.UseFont = true;
+        _aiInfo.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
+
+        _btnLogin.Dock = DockStyle.Bottom;
+        p.Controls.Add(_aiInfo);
+        p.Controls.Add(_userName);
+        p.Controls.Add(_btnLogin);
+        return p;
+    }
+
+    // ---------- Davranış
+
+    private void ToggleLogin()
+    {
+        if (AppServices.Auth.IsLoggedIn)
+        {
+            if (XtraMessageBox.Show(this, "Çıkış yapılsın mı?", "Çıkış", MessageBoxButtons.YesNo) == DialogResult.Yes)
+                AppServices.Auth.Logout();
+        }
+        else ShowLogin("GeziRota hesabına giriş yap ya da yeni hesap oluştur.", null);
+    }
+
+    /// <summary>
+    /// Giriş sayfasını içerik alanında açar. Giriş yapılınca önceki sayfaya dönülür ve
+    /// <paramref name="then"/> (ör. yarım kalan satın alma) çalıştırılır.
+    /// </summary>
+    public void ShowLogin(string? reason, Action? then)
+    {
+        if (_currentKey != LoginKey) _returnKey = _currentKey ?? "discover";
+        _afterLogin = then;
+        if (!_factories.ContainsKey(LoginKey))
+            _factories[LoginKey] = () =>
+            {
+                var v = new LoginView();
+                v.LoggedIn += (_, _) =>
+                {
+                    var next = _afterLogin;
+                    _afterLogin = null;
+                    Show(_returnKey);
+                    next?.Invoke();
+                };
+                v.Cancelled += (_, _) => { _afterLogin = null; Show(_returnKey); };
+                return v;
+            };
+        Show(LoginKey);
+        ((LoginView)_views[LoginKey]).Prepare(reason);
+    }
+
+    private void Show(string key)
     {
         if (!_views.TryGetValue(key, out var view))
         {
             Cursor = Cursors.WaitCursor;
-            try { view = factory(); }
+            try { view = _factories[key](); }
             finally { Cursor = Cursors.Default; }
             _views[key] = view;
             _host.Controls.Add(view);
         }
+        _currentKey = key;
+        foreach (var other in _views.Values) other.Visible = other == view;
         view.BringToFront();
-        view.Visible = true;
-        foreach (var b in _navButtons) b.Down = (string)b.Tag == key;
+        _menu.SelectedElement = _navItems.GetValueOrDefault(key);
         if (view is AccountViewBase acc) acc.RefreshView();
     }
 
     private void UpdateStatus()
     {
         var u = AppServices.Auth.CurrentUser;
-        _userInfo.Caption = u == null ? "👤 Misafir (satın almak için giriş yap)" : $"👤 {u.FullName}  ({u.Email})";
-        _btnLogin.Caption = u == null ? "Giriş Yap" : "Çıkış Yap";
-        _btnProfile.Enabled = u != null;
-        _aiInfo.Caption = AiService.HasExplicitKey
+        _userName.Text = u == null ? "👤 Misafir" : $"👤 {u.FullName}";
+        _userName.ToolTip = u?.Email ?? "Satın almak için giriş yap";
+        _btnLogin.Text = u == null ? "Giriş Yap / Kayıt Ol" : "Çıkış Yap";
+        if (_accountGroup != null) _accountGroup.Visible = u != null;
+        // Çıkış yapılınca hesap sayfasında kalınmasın
+        if (u == null && _currentKey != null && AccountKeys.Contains(_currentKey)) Show("discover");
+        if (u == null && AccountKeys.Contains(_returnKey)) _returnKey = "discover";
+        _aiInfo.Text = AiService.HasExplicitKey
             ? $"🤖 Yapay zekâ: Claude ({AiService.Model})"
-            : "🤖 Yapay zekâ: API anahtarı yok – ant oturumu denenir, yoksa çevrimdışı öneri";
+            : "🤖 API anahtarı yok · çevrimdışı öneri yedekte";
     }
 }

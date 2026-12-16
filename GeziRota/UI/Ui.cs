@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using DevExpress.Utils;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
@@ -24,9 +24,41 @@ public static class Ui
         view.OptionsView.EnableAppearanceEvenRow = true;
         view.OptionsSelection.EnableAppearanceFocusedCell = false;
         view.OptionsFind.AlwaysVisible = false;
-        view.RowHeight = 30;
         view.OptionsDetail.EnableMasterViewMode = false;
+
+        // Ferah, çizgisi az tablo görünümü
+        view.RowHeight = Theme.Px(38);
+        view.ColumnPanelRowHeight = Theme.Px(36);
+        view.OptionsView.ShowVerticalLines = DefaultBoolean.False;
+        view.Appearance.HeaderPanel.FontStyleDelta = FontStyle.Bold;
+        view.Appearance.HeaderPanel.ForeColor = Theme.Muted;
+        view.Appearance.HeaderPanel.Options.UseForeColor = true;
+        view.Appearance.EvenRow.BackColor = Color.FromArgb(249, 251, 252);
+        view.Appearance.EvenRow.Options.UseBackColor = true;
+        foreach (var a in new[] { view.Appearance.FocusedRow, view.Appearance.SelectedRow, view.Appearance.HideSelectionRow })
+        {
+            a.BackColor = Theme.PrimaryLight;
+            a.ForeColor = Theme.Text;
+            a.Options.UseBackColor = a.Options.UseForeColor = true;
+        }
         return (grid, view);
+    }
+
+    /// <summary>Tablo boşken ortasında gri bir açıklama gösterir.</summary>
+    public static void EmptyText(GridView view, string text) => EmptyText(view, () => text);
+
+    public static void EmptyText(GridView view, Func<string> getText)
+    {
+        view.CustomDrawEmptyForeground += (_, e) =>
+        {
+            if (view.RowCount > 0) return;
+            var text = getText();
+            using var font = new Font(Theme.FontName, 11f);
+            using var brush = new SolidBrush(Theme.Muted);
+            var r = new Rectangle(e.Bounds.X + 20, e.Bounds.Y + 40, e.Bounds.Width - 40, 80);
+            e.Graphics.DrawString(text, font, brush, r, new StringFormat { Alignment = StringAlignment.Center });
+            e.Handled = true;
+        };
     }
 
     public static GridColumn Col(GridView view, string field, string caption, int width = 0, string? format = null)
@@ -44,12 +76,14 @@ public static class Ui
     public static string Money => "#,##0 ₺";
 
     /// <summary>Satıra bir "Satın Al" düğmesi ekler; tıklanınca o satırın nesnesi verilir.</summary>
-    public static void AddActionColumn<T>(GridControl grid, GridView view, string caption, Action<T> onClick) where T : class
+    public static void AddActionColumn<T>(GridControl grid, GridView view, string caption, Action<T> onClick, Color? color = null) where T : class
     {
         var repo = new RepositoryItemButtonEdit { TextEditStyle = TextEditStyles.HideTextEditor };
         repo.Buttons.Clear();
-        repo.Buttons.Add(new EditorButton(ButtonPredefines.Glyph) { Caption = caption, Kind = ButtonPredefines.Glyph, Width = 90 });
+        repo.Buttons.Add(new EditorButton(ButtonPredefines.Glyph) { Caption = caption, Kind = ButtonPredefines.Glyph, Width = Theme.Px(100) });
         repo.Buttons[0].Appearance.FontStyleDelta = FontStyle.Bold;
+        repo.Buttons[0].Appearance.ForeColor = color ?? Theme.Accent;
+        repo.Buttons[0].Appearance.Options.UseForeColor = true;
         grid.RepositoryItems.Add(repo);
 
         var col = view.Columns.AddVisible("_action_" + caption, " ");
@@ -57,7 +91,7 @@ public static class Ui
         col.ColumnEdit = repo;
         col.ShowButtonMode = DevExpress.XtraGrid.Views.Base.ShowButtonModeEnum.ShowAlways;
         col.OptionsColumn.FixedWidth = true;
-        col.Width = 100;
+        col.Width = Theme.Px(110);
         col.OptionsColumn.AllowEdit = true;
         col.OptionsColumn.AllowSort = DefaultBoolean.False;
         col.OptionsFilter.AllowFilter = false;
@@ -109,12 +143,12 @@ public static class Ui
     /// <summary>Tablonun üstüne "Excel'e Aktar" ve "PDF'e Aktar" düğmeleri olan bir şerit.</summary>
     public static Control ExportBar(GridControl grid, string baseName, params SimpleButton[] extra)
     {
-        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 46, Padding = new Padding(8, 6, 8, 0), WrapContents = false };
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Theme.Px(50), Padding = Theme.Px(0, 4, 0, 6), WrapContents = false, BackColor = Theme.Background };
         var excel = Button("📊  Excel'e Aktar", (_, _) => ExportGrid(grid, grid.FindForm(), baseName, false));
         var pdf = Button("📄  PDF'e Aktar", (_, _) => ExportGrid(grid, grid.FindForm(), baseName, true));
         foreach (var b in extra.Concat([excel, pdf]))
         {
-            b.Width = 150;
+            b.Width = Theme.Px(150);
             bar.Controls.Add(b);
         }
         return bar;
@@ -126,30 +160,75 @@ public static class Ui
     public static void Warn(IWin32Window? owner, string text, string caption = "GeziRota") =>
         XtraMessageBox.Show(owner, text, caption, MessageBoxButtons.OK, MessageBoxIcon.Warning);
 
+    /// <summary>Düğme oluşturur. primary: turkuaz ana düğme; diğerleri temanın sade düğmesi.</summary>
     public static SimpleButton Button(string text, EventHandler onClick, bool primary = false)
     {
-        var b = new SimpleButton { Text = text, Height = 34 };
+        var b = new SimpleButton { Text = text, Height = Theme.Px(36), Cursor = Cursors.Hand };
         b.Click += onClick;
-        if (primary)
-        {
-            b.Appearance.FontStyleDelta = FontStyle.Bold;
-            b.Appearance.BackColor = Color.FromArgb(0, 120, 212);
-            b.Appearance.ForeColor = Color.White;
-            b.Appearance.Options.UseBackColor = true;
-            b.Appearance.Options.UseForeColor = true;
-        }
+        if (primary) Fill(b, Theme.Primary);
         return b;
     }
 
-    public static LabelControl Header(string text)
+    /// <summary>Satın al / rezerve et gibi asıl eylem düğmesi (mercan rengi).</summary>
+    public static SimpleButton AccentButton(string text, EventHandler onClick)
     {
-        var l = new LabelControl
+        var b = Button(text, onClick);
+        Fill(b, Theme.Accent);
+        return b;
+    }
+
+    private static void Fill(SimpleButton b, Color color)
+    {
+        b.Appearance.FontStyleDelta = FontStyle.Bold;
+        b.Appearance.BackColor = color;
+        b.Appearance.ForeColor = Color.White;
+        b.Appearance.Options.UseBackColor = true;
+        b.Appearance.Options.UseForeColor = true;
+        b.AppearanceHovered.BackColor = ControlPaint.Dark(color, 0.05f);
+        b.AppearanceHovered.ForeColor = Color.White;
+        b.AppearanceHovered.Options.UseBackColor = b.AppearanceHovered.Options.UseForeColor = true;
+    }
+
+    /// <summary>Ekranın üstündeki büyük başlık ve isteğe bağlı gri alt yazı.</summary>
+    public static Control Header(string text, string? subtitle = null)
+    {
+        var panel = new PanelControl
         {
-            Text = text, Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.Vertical,
-            Padding = new Padding(12, 10, 12, 6)
+            Dock = DockStyle.Top, BorderStyle = BorderStyles.NoBorder,
+            Height = Theme.Px(subtitle == null ? 58 : 78), Padding = Theme.Px(24, 14, 24, 6)
         };
-        l.Appearance.FontSizeDelta = 6;
-        l.Appearance.FontStyleDelta = FontStyle.Bold;
-        return l;
+        Theme.Back(panel, Theme.Background);
+
+        if (subtitle != null)
+        {
+            var sub = new LabelControl { Text = subtitle, Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.None, Height = Theme.Px(22) };
+            sub.Appearance.ForeColor = Theme.Muted;
+            sub.Appearance.Options.UseForeColor = true;
+            panel.Controls.Add(sub);
+        }
+        var title = new LabelControl { Text = text, Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.None, Height = Theme.Px(34) };
+        title.Appearance.Font = new Font(Theme.FontName, 17f, FontStyle.Bold);
+        title.Appearance.ForeColor = Theme.Text;
+        title.Appearance.Options.UseFont = title.Appearance.Options.UseForeColor = true;
+        panel.Controls.Add(title);
+        return panel;
+    }
+
+    /// <summary>İçeriği beyaz, ince çerçeveli bir kart içine alır (dışında gri boşluk kalır).</summary>
+    public static Control Card(Control content, Padding? outer = null, Padding? inner = null)
+    {
+        var outerPanel = new PanelControl { Dock = DockStyle.Fill, BorderStyle = BorderStyles.NoBorder, Padding = outer ?? Theme.Px(24, 0, 24, 20) };
+        Theme.Back(outerPanel, Theme.Background);
+        var card = new PanelControl { Dock = DockStyle.Fill, BorderStyle = BorderStyles.NoBorder, Padding = inner ?? new Padding(1) };
+        Theme.Back(card, Theme.Surface);
+        card.Paint += (_, e) =>
+        {
+            using var pen = new Pen(Theme.Border);
+            e.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
+        };
+        content.Dock = DockStyle.Fill;
+        card.Controls.Add(content);
+        outerPanel.Controls.Add(card);
+        return outerPanel;
     }
 }

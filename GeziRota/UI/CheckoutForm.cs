@@ -1,4 +1,4 @@
-using DevExpress.XtraEditors;
+﻿using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
 using GeziRota.Models;
 using GeziRota.Services;
@@ -18,7 +18,7 @@ public class CheckoutForm : XtraForm
     public static void Buy(IWin32Window? owner, params CartItem[] items)
     {
         if (items.Length == 0) return;
-        if (!LoginForm.EnsureLoggedIn(owner, "Satın alma işlemi için giriş yapmalısın. Hesabın yoksa \"Kayıt Ol\" sekmesinden hemen oluşturabilirsin."))
+        if (!LoginView.EnsureLoggedIn(owner, "Satın alma işlemi için giriş yapmalısın. Hesabın yoksa \"Kayıt Ol\" sekmesinden hemen oluşturabilirsin. Giriş yapınca satın almaya kaldığın yerden devam edersin.", () => Buy(owner, items)))
             return;
         using var f = new CheckoutForm(items.ToList());
         f.ShowDialog(owner);

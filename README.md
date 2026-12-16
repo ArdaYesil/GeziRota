@@ -42,7 +42,16 @@ düşer ve üstte sarı bir uyarı gösterir; uygulama çalışmaya devam eder. 
 | Gezi Planlarım | Kaydedilen AI planları; başlık, tarih ve metin **düzenleme**, silme, Excel / PDF'e aktarma (giriş gerekir) |
 | Profilim | Ad soyad / e-posta güncelleme ve şifre değiştirme |
 
-Satın alma ve plan kaydetme **giriş yapmadan yapılamaz**; giriş yoksa giriş/kayıt penceresi açılır.
+### Arayüz
+
+- Solda koyu turkuaz menü (DevExpress AccordionControl), sağda açık renkli içerik alanı
+- Renkler tek yerde, `UI/Theme.cs` içinde: ana renk deniz turkuazı, satın al / rezerve et düğmeleri mercan rengi
+- Keşfet ekranındaki öneriler tıklanabilir kartlar; paket önerisi ulaşım ve konaklama kutularıyla gösterilir (DevExpress HtmlContentControl, HTML + CSS)
+- Hesap bölümü (Rezervasyonlarım, Gezi Planlarım, Profilim) menüde yalnızca giriş yapılınca görünür; çıkış yapılınca gizlenir
+- Giriş / kayıt ayrı pencere değil, ana pencerede bir sayfadır (`UI/LoginView.cs`)
+- Boyutlar ekran ölçeğine (%100, %125, %150) göre büyür
+
+Satın alma ve plan kaydetme **giriş yapmadan yapılamaz**; giriş yoksa ana pencerede giriş / kayıt sayfası açılır, giriş yapılınca işlem kaldığı yerden devam eder.
 Ödeme demo amaçlıdır, gerçek ödeme alınmaz.
 
 ## Proje yapısı
@@ -63,7 +72,8 @@ GeziRota/
   Services/OfflineRecommendationService.cs  İnternetsiz yedek öneri motoru
   Services/PackageService.cs    "Bu bileti alırsan burada kalırsın" paket seçimi
   Services/AiService.cs         Claude istemcisi + AI Asistan sohbet istemcisi
-  UI/                           MainForm (Ribbon), Keşfet, arama ekranları, giriş, ödeme, profil, plan düzenleme
+  UI/Theme.cs                   Renk paleti, yazı tipi ve ekran ölçeğine göre boyutlandırma
+  UI/                           MainForm (sol menü), Keşfet, arama ekranları, giriş sayfası, ödeme, profil, plan düzenleme
 ```
 
 ## Nesne yönelimli tasarım

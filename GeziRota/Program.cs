@@ -1,6 +1,5 @@
-using System.Globalization;
+﻿using System.Globalization;
 using DevExpress.AIIntegration;
-using DevExpress.LookAndFeel;
 using GeziRota.Services;
 using GeziRota.UI;
 
@@ -18,9 +17,8 @@ internal static class Program
         Thread.CurrentThread.CurrentUICulture = tr;
 
         ApplicationConfiguration.Initialize();
-        DevExpress.Skins.SkinManager.EnableFormSkins();
-        DevExpress.UserSkins.BonusSkins.Register();
-        UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXI);
+        // Tema: WXI + turkuaz/mercan renk paleti (UI/Theme.cs)
+        Theme.Apply();
 
         // Veritabanı + repository ve servis nesneleri
         AppServices.Initialize();
