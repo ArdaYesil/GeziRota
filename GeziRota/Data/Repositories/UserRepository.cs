@@ -19,10 +19,10 @@ public sealed class UserRepository : RepositoryBase, IUserRepository
     public (User user, PasswordHash password)? FindByEmail(string email)
     {
         using var con = Open();
-        using var cmd = Command(con, "SELECT Id, FullName, Email, PasswordHash, Salt FROM Users WHERE Email = $e", ("$e", email.Trim()));
+        using var cmd = Command(con, "SELECT Id, FullName, Email, PasswordHash, Salt, IsAdmin FROM Users WHERE Email = $e", ("$e", email.Trim()));
         using var r = cmd.ExecuteReader();
         if (!r.Read()) return null;
-        return (new User { Id = r.GetInt32(0), FullName = r.GetString(1), Email = r.GetString(2) },
+        return (new User { Id = r.GetInt32(0), FullName = r.GetString(1), Email = r.GetString(2), IsAdmin = r.GetInt32(5) == 1 },
                 new PasswordHash(r.GetString(3), r.GetString(4)));
     }
 
@@ -39,4 +39,28 @@ public sealed class UserRepository : RepositoryBase, IUserRepository
 
     public void UpdatePassword(int userId, PasswordHash password) =>
         Execute("UPDATE Users SET PasswordHash=$h, Salt=$s WHERE Id=$i", ("$h", password.Hash), ("$s", password.Salt), ("$i", userId));
+
+    /// <summary>Tüm kullanıcılar, aktif rezervasyon sayısı ve harcamalarıyla (admin paneli).</summary>
+    public List<User> GetAll()
+    {
+        using var con = Open();
+        using var cmd = Command(con, """
+            SELECT u.Id, u.FullName, u.Email, u.IsAdmin, u.CreatedAt,
+                   (SELECT COUNT(*) FROM Bookings b WHERE b.UserId = u.Id AND b.Status = 'Aktif'),
+                   (SELECT IFNULL(SUM(b.TotalPrice), 0) FROM Bookings b WHERE b.UserId = u.Id AND b.Status = 'Aktif')
+            FROM Users u ORDER BY u.IsAdmin DESC, u.FullName
+            """);
+        using var r = cmd.ExecuteReader();
+        var list = new List<User>();
+        while (r.Read())
+            list.Add(new User
+            {
+                Id = r.GetInt32(0), FullName = r.GetString(1), Email = r.GetString(2), IsAdmin = r.GetInt32(3) == 1,
+                CreatedAt = ParseDate(r.GetString(4)), BookingCount = r.GetInt32(5), TotalSpent = (decimal)r.GetDouble(6)
+            });
+        return list;
+    }
+
+    public void SetAdmin(int userId, bool isAdmin) =>
+        Execute("UPDATE Users SET IsAdmin=$a WHERE Id=$i", ("$a", isAdmin ? 1 : 0), ("$i", userId));
 }

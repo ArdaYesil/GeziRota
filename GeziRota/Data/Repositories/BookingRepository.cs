@@ -23,11 +23,14 @@ public sealed class BookingRepository : RepositoryBase, IBookingRepository
         {
             if (item.Trip != null)
             {
+                // Admin seferi iptal ettiyse satılamaz (-1 döner)
                 using var chk = Command(con,
-                    "SELECT TotalSeats - IFNULL((SELECT SUM(People) FROM Bookings WHERE TripId=$t AND Status='Aktif'),0) FROM Trips WHERE Id=$t",
+                    "SELECT CASE WHEN Status <> 'Aktif' THEN -1 ELSE TotalSeats - IFNULL((SELECT SUM(People) FROM Bookings WHERE TripId=$t AND Status='Aktif'),0) END FROM Trips WHERE Id=$t",
                     ("$t", item.Trip.Id));
                 chk.Transaction = tx;
                 var free = Convert.ToInt32(chk.ExecuteScalar());
+                if (free < 0)
+                    throw new InvalidOperationException($"{item.Trip.Code} seferi iptal edildiği için satın alınamaz.");
                 if (free < item.People)
                     throw new InvalidOperationException($"{item.Trip.Code} seferinde yeterli boş koltuk kalmadı ({free} koltuk).");
             }
@@ -73,17 +76,27 @@ public sealed class BookingRepository : RepositoryBase, IBookingRepository
         return new string(Enumerable.Range(0, len).Select(_ => chars[RandomNumberGenerator.GetInt32(chars.Length)]).ToArray());
     }
 
-    public List<Booking> GetByUser(int userId)
+    public List<Booking> GetByUser(int userId) => Query("WHERE b.UserId=$u", ("$u", userId));
+
+    /// <summary>Tüm kullanıcıların rezervasyonları (admin paneli).</summary>
+    public List<Booking> GetAll() => Query("");
+
+    /// <summary>Rezervasyonu sahibinden bağımsız iptal eder (yalnızca admin servisi çağırır).</summary>
+    public void CancelAny(int bookingId) =>
+        Execute("UPDATE Bookings SET Status='İptal' WHERE Id=$i", ("$i", bookingId));
+
+    private List<Booking> Query(string where, params (string, object?)[] parameters)
     {
         using var con = Open();
-        using var cmd = Command(con, """
+        using var cmd = Command(con, $"""
             SELECT b.Id,b.Pnr,b.Kind,b.StartDate,b.EndDate,b.People,b.Seats,b.TotalPrice,b.Status,IFNULL(b.PackageCode,''),b.CreatedAt,
-                   t.Type,t.Company,t.Code,f.Name,d.Name,t.ArriveTime, h.Name,h.Stars,hc.Name
+                   t.Type,t.Company,t.Code,f.Name,d.Name,t.ArriveTime, h.Name,h.Stars,hc.Name, u.FullName, u.Email
             FROM Bookings b
+            JOIN Users u ON u.Id=b.UserId
             LEFT JOIN Trips t ON t.Id=b.TripId LEFT JOIN Cities f ON f.Id=t.FromCityId LEFT JOIN Cities d ON d.Id=t.ToCityId
             LEFT JOIN Hotels h ON h.Id=b.HotelId LEFT JOIN Cities hc ON hc.Id=h.CityId
-            WHERE b.UserId=$u ORDER BY b.StartDate DESC
-            """, ("$u", userId));
+            {where} ORDER BY b.StartDate DESC
+            """, parameters);
         using var r = cmd.ExecuteReader();
         var list = new List<Booking>();
         while (r.Read())
@@ -94,7 +107,8 @@ public sealed class BookingRepository : RepositoryBase, IBookingRepository
                 StartDate = ParseDate(r.GetString(3)),
                 EndDate = r.IsDBNull(4) ? null : ParseDate(r.GetString(4)),
                 People = r.GetInt32(5), TotalPrice = (decimal)r.GetDouble(7), Status = r.GetString(8),
-                PackageCode = r.GetString(9), CreatedAt = ParseDate(r.GetString(10))
+                PackageCode = r.GetString(9), CreatedAt = ParseDate(r.GetString(10)),
+                UserName = r.GetString(20), UserEmail = r.GetString(21)
             };
             if (b.Kind == "Bilet")
             {

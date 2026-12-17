@@ -16,6 +16,7 @@ public static class AppServices
     public static IPlanRepository Plans { get; private set; } = null!;
     public static IAuthService Auth { get; private set; } = null!;
     public static IPackageService Packages { get; private set; } = null!;
+    public static IAdminService Admin { get; private set; } = null!;
     public static RecommendationEngine Recommender { get; private set; } = null!;
 
     /// <summary>Veritabanını hazırlar ve servisleri oluşturur. Uygulama başında bir kez çağrılır.</summary>
@@ -31,8 +32,11 @@ public static class AppServices
         Hotels = new HotelRepository();
         Bookings = new BookingRepository();
         Plans = new PlanRepository();
-        Auth = new AuthService(new UserRepository());
+        var users = new UserRepository();
+        Auth = new AuthService(users);
         Packages = new PackageService();
+        // Admin işlemleri: yetki kontrolü servis içinde yapılır
+        Admin = new AdminService(Auth, Trips, Bookings, users);
 
         // Önce Claude denenir, olmazsa çevrimdışı motor devreye girer
         Recommender = new RecommendationEngine(

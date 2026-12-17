@@ -22,6 +22,11 @@ public interface ITripRepository
 
     /// <summary>Son aramada gerçek uçuş verisi alınamadıysa nedeni; sorun yoksa null.</summary>
     string? LastNotice { get; }
+
+    // Admin işlemleri (yetki kontrolü IAdminService'te)
+    List<Trip> AdminSearch(int? fromId, int? toId, DateTime? day, string? type);
+    void UpdatePrice(int tripId, decimal price);
+    int CancelTrip(int tripId);
 }
 
 /// <summary>
@@ -57,6 +62,8 @@ public interface IBookingRepository
     string Create(int userId, IEnumerable<CartItem> items);
     List<Booking> GetByUser(int userId);
     void Cancel(int userId, int bookingId);
+    List<Booking> GetAll();
+    void CancelAny(int bookingId);
 }
 
 /// <summary>Kullanıcının kaydettiği gezi planları.</summary>
@@ -77,6 +84,8 @@ public interface IUserRepository
     PasswordHash? GetPassword(int userId);
     void UpdateProfile(int userId, string fullName, string email);
     void UpdatePassword(int userId, PasswordHash password);
+    List<User> GetAll();
+    void SetAdmin(int userId, bool isAdmin);
 }
 
 /// <summary>Kayıt, giriş, oturum ve profil işlemleri.</summary>
@@ -91,6 +100,23 @@ public interface IAuthService
     void Logout();
     bool UpdateProfile(string fullName, string email, out string error);
     bool ChangePassword(string currentPassword, string newPassword, out string error);
+}
+
+/// <summary>
+/// Admin paneli işlemleri. Her yöntem önce oturumdaki kullanıcının admin olup olmadığını kontrol eder;
+/// değilse <see cref="UnauthorizedAccessException"/> fırlatır (menüde gizlemek tek başına yeterli sayılmaz).
+/// </summary>
+public interface IAdminService
+{
+    bool IsAdmin { get; }
+    AdminStats GetStats();
+    List<Trip> SearchTrips(int? fromId, int? toId, DateTime? day, string? type);
+    void UpdatePrice(int tripId, decimal price);
+    int CancelTrip(int tripId);
+    List<Booking> GetAllBookings();
+    void CancelBooking(int bookingId);
+    List<User> GetUsers();
+    void SetAdmin(int userId, bool isAdmin);
 }
 
 /// <summary>Gezi önerisi üreten motor. Claude ve çevrimdışı motor bu arayüzü uygular.</summary>

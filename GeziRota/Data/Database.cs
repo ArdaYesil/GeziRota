@@ -82,6 +82,9 @@ public static class Database
         // Sonradan eklenen sütunlar: eski veritabanları da açılırken güncellenir
         AddColumnIfMissing(con, "Trips", "Source", "TEXT NOT NULL DEFAULT 'Simülasyon'");
         AddColumnIfMissing(con, "GeneratedRoutes", "RealFlights", "INTEGER NOT NULL DEFAULT 0");
+        // Admin yetkisi (yalnızca veritabanından ya da admin panelinden verilir) ve seferin durumu (Aktif / İptal)
+        AddColumnIfMissing(con, "Users", "IsAdmin", "INTEGER NOT NULL DEFAULT 0");
+        AddColumnIfMissing(con, "Trips", "Status", "TEXT NOT NULL DEFAULT 'Aktif'");
 
         using var cmd = con.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM Cities";

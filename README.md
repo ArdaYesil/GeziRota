@@ -48,6 +48,7 @@ düşer ve üstte sarı bir uyarı gösterir; uygulama çalışmaya devam eder. 
 | Bilet Ara | Uçak / otobüs / tren seferi arama ve satın alma |
 | Otel Ara | Şehir ve tarihe göre otel arama, rezervasyon |
 | AI Asistan | DevExpress **AIChatControl** + Claude ile sohbet |
+| Admin Paneli | Yalnızca **admin yetkisi** olanlara görünür: seferleri filtreleme, **fiyat güncelleme**, **sefer iptali** (o seferin biletleri de iptal olur), tüm rezervasyonlar, kullanıcılara yetki verme / kaldırma, Excel / PDF |
 | Giriş Yap / Kayıt Ol | Misafirin menüsünde görünür; ana pencerede tam ekran sayfa olarak açılır |
 | Hesabım | Profil kartı, gezi özeti (yaklaşan sefer, rezervasyon, plan, toplam harcama), sıradaki sefer; ad soyad / e-posta güncelleme ve şifre değiştirme aynı sayfada (giriş gerekir) |
 | Seferlerim | Alınan uçak / otobüs / tren biletleri kart olarak: yaklaşan (kaç gün kaldığıyla), geçmiş ve iptal edilenler; yaklaşan seferi iptal etme (giriş gerekir) |
@@ -59,6 +60,7 @@ düşer ve üstte sarı bir uyarı gösterir; uygulama çalışmaya devam eder. 
 - Solda koyu turkuaz menü (DevExpress AccordionControl), sağda açık renkli içerik alanı
 - Renkler tek yerde, `UI/Theme.cs` içinde: ana renk deniz turkuazı, satın al / rezerve et düğmeleri mercan rengi
 - Keşfet ekranındaki öneriler tıklanabilir kartlar; paket önerisi ulaşım ve konaklama kutularıyla gösterilir (DevExpress HtmlContentControl, HTML + CSS)
+- **Admin yetkisi:** Koda hiçbir admin hesabı yazılmaz. İlk admin, veritabanında `UPDATE Users SET IsAdmin = 1 WHERE Email = '...'` ile atanır; sonrakiler Admin Paneli > Kullanıcılar sekmesinden verilir. Yetki yalnızca menüde gizlenmez, her admin işlemi `AdminService` içinde de kontrol edilir.
 - Misafir menüde yalnızca **Giriş Yap / Kayıt Ol** görür; giriş yapınca **Hesabım, Seferlerim, Rezervasyonlarım, Gezi Planlarım ve Ayarlar** açılır, çıkış yapılınca gizlenir
 - Giriş / kayıt ayrı pencere değil, ana pencerede bir sayfadır (`UI/LoginView.cs`)
 - Boyutlar ekran ölçeğine (%100, %125, %150) göre büyür

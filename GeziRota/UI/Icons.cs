@@ -64,6 +64,10 @@ public static class Icons
         "<path d='M18 5H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h11' fill='none' stroke='#E8F4F6' stroke-width='2.5'/>" +
         "<path d='M13 16h15M23 10l6 6-6 6' fill='none' stroke='#EA4335' stroke-width='2.5' stroke-linecap='round'/>");
 
+    public static SvgImage Admin => Svg(
+        "<path d='M16 3l11 4v8c0 7-5 12-11 14C10 27 5 22 5 15V7z' fill='#E25734'/>" +
+        "<path d='M11 16l3.5 3.5L21 12' fill='none' stroke='#fff' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/>");
+
     public static SvgImage Settings => Svg(
         "<circle cx='16' cy='16' r='9' fill='none' stroke='#5F6368' stroke-width='5' stroke-dasharray='4 3'/>" +
         "<circle cx='16' cy='16' r='6' fill='#5F6368'/><circle cx='16' cy='16' r='2.5' fill='#fff'/>");

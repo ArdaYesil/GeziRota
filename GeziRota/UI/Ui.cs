@@ -66,7 +66,7 @@ public static class Ui
     public static GridColumn Col(GridView view, string field, string caption, int width = 0, string? format = null)
     {
         var col = view.Columns.AddVisible(field, caption);
-        if (width > 0) col.Width = width;
+        if (width > 0) col.Width = Theme.Px(width);   // ekran ölçeğine göre
         if (format != null)
         {
             col.DisplayFormat.FormatType = FormatType.Custom;
@@ -132,6 +132,7 @@ public static class Ui
         col.ColumnEdit = repo;
         col.ShowButtonMode = DevExpress.XtraGrid.Views.Base.ShowButtonModeEnum.ShowAlways;
         col.OptionsColumn.FixedWidth = true;
+        col.Fixed = FixedStyle.Right;   // tablo yatay kayınca da düğme sağda görünür kalsın
         col.Width = Theme.Px(110);
         col.OptionsColumn.AllowEdit = true;
         col.OptionsColumn.AllowSort = DefaultBoolean.False;

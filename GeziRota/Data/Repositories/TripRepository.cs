@@ -28,6 +28,7 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
                    IFNULL((SELECT SUM(b.People) FROM Bookings b WHERE b.TripId = t.Id AND b.Status = 'Aktif'),0), t.Source
             FROM Trips t JOIN Cities f ON f.Id = t.FromCityId JOIN Cities d ON d.Id = t.ToCityId
             WHERE t.FromCityId = $f AND t.ToCityId = $t AND t.DepartTime >= $d1 AND t.DepartTime < $d2
+              AND t.Status = 'Aktif'
             ORDER BY t.DepartTime
             """, ("$f", fromId), ("$t", toId), ("$d1", ToDb(day.Date)), ("$d2", ToDb(day.Date.AddDays(1))));
         var list = new List<Trip>();
@@ -45,6 +46,64 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
             if (type == null || type == "Tümü" || t.Type == type) list.Add(t);
         }
         return list;
+    }
+
+    // ---------- Admin paneli (yetki kontrolü AdminService'te yapılır)
+
+    /// <summary>
+    /// Veritabanındaki seferler; boş bırakılan filtre uygulanmaz. Tarih verilmezse bugünden sonraki seferler gelir.
+    /// İptal edilenler de listelenir.
+    /// </summary>
+    public List<Trip> AdminSearch(int? fromId, int? toId, DateTime? day, string? type)
+    {
+        var where = new List<string>();
+        var ps = new List<(string, object?)>();
+        if (fromId is { } f) { where.Add("t.FromCityId = $f"); ps.Add(("$f", f)); }
+        if (toId is { } to) { where.Add("t.ToCityId = $t"); ps.Add(("$t", to)); }
+        if (type is { Length: > 0 } and not "Tümü") { where.Add("t.Type = $ty"); ps.Add(("$ty", type)); }
+        var from = day?.Date ?? DateTime.Today;
+        where.Add("t.DepartTime >= $d1"); ps.Add(("$d1", ToDb(from)));
+        if (day != null) { where.Add("t.DepartTime < $d2"); ps.Add(("$d2", ToDb(from.AddDays(1)))); }
+
+        using var con = Open();
+        using var cmd = Command(con, $"""
+            SELECT t.Id,t.Code,t.Type,t.Company,t.FromCityId,t.ToCityId,f.Name,d.Name,t.DepartTime,t.ArriveTime,t.Price,t.TotalSeats,
+                   IFNULL((SELECT SUM(b.People) FROM Bookings b WHERE b.TripId = t.Id AND b.Status = 'Aktif'),0), t.Source, t.Status
+            FROM Trips t JOIN Cities f ON f.Id = t.FromCityId JOIN Cities d ON d.Id = t.ToCityId
+            WHERE {string.Join(" AND ", where)}
+            ORDER BY t.DepartTime LIMIT 500
+            """, ps.ToArray());
+        var list = new List<Trip>();
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+            list.Add(new Trip
+            {
+                Id = r.GetInt32(0), Code = r.GetString(1), Type = r.GetString(2), Company = r.GetString(3),
+                FromCityId = r.GetInt32(4), ToCityId = r.GetInt32(5), FromCity = r.GetString(6), ToCity = r.GetString(7),
+                DepartTime = ParseDate(r.GetString(8)), ArriveTime = ParseDate(r.GetString(9)),
+                Price = (decimal)r.GetDouble(10), TotalSeats = r.GetInt32(11), SoldSeats = r.GetInt32(12),
+                Source = r.GetString(13), Status = r.GetString(14)
+            });
+        return list;
+    }
+
+    /// <summary>Kişi başı fiyatı değiştirir; önceden alınmış biletlerin tutarı değişmez.</summary>
+    public void UpdatePrice(int tripId, decimal price) =>
+        Execute("UPDATE Trips SET Price=$p WHERE Id=$i", ("$p", (double)price), ("$i", tripId));
+
+    /// <summary>Seferi iptal eder ve o sefere ait aktif biletleri de iptal eder; iptal edilen bilet sayısını döndürür.</summary>
+    public int CancelTrip(int tripId)
+    {
+        using var con = Open();
+        using var tx = con.BeginTransaction();
+        using var trip = Command(con, "UPDATE Trips SET Status='İptal' WHERE Id=$i", ("$i", tripId));
+        trip.Transaction = tx;
+        if (trip.ExecuteNonQuery() == 0) throw new InvalidOperationException("Sefer bulunamadı.");
+        using var bookings = Command(con, "UPDATE Bookings SET Status='İptal' WHERE TripId=$i AND Status='Aktif'", ("$i", tripId));
+        bookings.Transaction = tx;
+        var affected = bookings.ExecuteNonQuery();
+        tx.Commit();
+        return affected;
     }
 
     private void EnsureTrips(int fromId, int toId, DateTime day)

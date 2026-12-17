@@ -18,9 +18,10 @@ public class MainForm : XtraForm
     private readonly SimpleButton _btnLogin;
     private AccordionControlElement? _guestGroup;
     private AccordionControlElement? _accountGroup;
+    private AccordionControlElement? _adminGroup;
 
     /// <summary>Yalnızca giriş yapmış kullanıcıya açık sayfalar.</summary>
-    private static readonly string[] AccountKeys = ["account", "mytrips", "bookings", "plans"];
+    private static readonly string[] AccountKeys = ["account", "mytrips", "bookings", "plans", "admin"];
     private string? _currentKey;
     private const string LoginKey = "login";
     private string _returnKey = "discover";
@@ -57,7 +58,11 @@ public class MainForm : XtraForm
             if (f.ShowDialog(this) == DialogResult.OK) UpdateStatus();
         }));
 
-        _menu.Elements.AddRange([gezi, misafir, hesap]);
+        // Yönetim bölümü yalnızca admin yetkisi olan kullanıcıya görünür
+        var yonetim = _adminGroup = Group("YÖNETİM");
+        yonetim.Elements.Add(NavItem("Admin Paneli", "admin", () => new AdminView(), Icons.Admin));
+
+        _menu.Elements.AddRange([gezi, yonetim, misafir, hesap]);
         _menu.AllowItemSelection = true;
         _menu.ExpandElementMode = ExpandElementMode.Multiple;
         _menu.ScrollBarMode = ScrollBarMode.Touch;   // sığmazsa fareyle kaydırılır
@@ -251,6 +256,12 @@ public class MainForm : XtraForm
         _btnLogin.Text = u == null ? "Giriş Yap / Kayıt Ol" : "Çıkış Yap";
         if (_accountGroup != null) _accountGroup.Visible = u != null;
         if (_guestGroup != null) _guestGroup.Visible = u == null;
+        var isAdmin = u?.IsAdmin == true;
+        if (_adminGroup != null) _adminGroup.Visible = isAdmin;
+        // Admin olmayan biri (ör. başka hesapla giriş yapıldıysa) admin panelinde kalmasın
+        if (!isAdmin && _currentKey == "admin") Show("discover");
+        if (!isAdmin && _returnKey == "admin") _returnKey = "discover";
+        if (!isAdmin && _afterLoginKey == "admin") _afterLoginKey = null;
         // Çıkış yapılınca hesap sayfasında kalınmasın
         if (u == null && _currentKey != null && AccountKeys.Contains(_currentKey)) Show("discover");
         if (u == null && AccountKeys.Contains(_returnKey)) _returnKey = "discover";

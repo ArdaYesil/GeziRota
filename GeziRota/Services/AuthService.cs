@@ -74,7 +74,7 @@ public sealed class AuthService(IUserRepository users) : IAuthService
         if (!ValidateProfile(fullName, email, CurrentUser.Id, out error)) return false;
 
         users.UpdateProfile(CurrentUser.Id, fullName, email);
-        CurrentUser = new User { Id = CurrentUser.Id, FullName = fullName, Email = email };
+        CurrentUser = new User { Id = CurrentUser.Id, FullName = fullName, Email = email, IsAdmin = CurrentUser.IsAdmin };
         SessionChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }

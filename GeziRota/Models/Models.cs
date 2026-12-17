@@ -5,7 +5,19 @@ public class User
     public int Id { get; set; }
     public string FullName { get; set; } = "";
     public string Email { get; set; } = "";
+
+    /// <summary>Admin paneline erişebilir mi?</summary>
+    public bool IsAdmin { get; set; }
+    public DateTime CreatedAt { get; set; }
+
+    // Admin panelindeki kullanıcı listesi için özet bilgiler
+    public int BookingCount { get; set; }
+    public decimal TotalSpent { get; set; }
+    public string Role => IsAdmin ? "Admin" : "Üye";
 }
+
+/// <summary>Admin paneli üst özeti.</summary>
+public record AdminStats(int Users, int ActiveBookings, decimal Revenue, int UpcomingTickets, int CancelledTrips);
 
 public class City
 {
@@ -48,6 +60,11 @@ public class Trip
     /// <summary>Verinin nereden geldiği: "Ignav" (gerçek) ya da "Simülasyon" (uygulamanın ürettiği).</summary>
     public string Source { get; set; } = SimulatedSource;
     public const string SimulatedSource = "Simülasyon";
+
+    /// <summary>"Aktif" ya da admin tarafından iptal edildiyse "İptal".</summary>
+    public string Status { get; set; } = "Aktif";
+    public bool IsCancelled => Status == "İptal";
+    public string Occupancy => $"{SoldSeats} / {TotalSeats}";
     public bool IsReal => Source != SimulatedSource;
 
     public int FreeSeats => TotalSeats - SoldSeats;
@@ -103,6 +120,10 @@ public class Booking
     public string FromCity { get; set; } = "";
     public string ToCity { get; set; } = "";
     public string Seats { get; set; } = "";
+
+    // Admin panelinde rezervasyonun sahibi
+    public string UserName { get; set; } = "";
+    public string UserEmail { get; set; } = "";
 
     public bool IsTicket => Kind == "Bilet";
     public bool IsCancelled => Status == "İptal";
