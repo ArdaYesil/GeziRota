@@ -167,6 +167,7 @@ public class DiscoverView : XtraUserControl
         Ui.Col(_tripView, nameof(Trip.Duration), "Süre", 80);
         Ui.Col(_tripView, nameof(Trip.FreeSeats), "Boş koltuk", 75);
         Ui.Col(_tripView, nameof(Trip.Price), "Kişi başı", 85, Ui.Money).AppearanceCell.FontStyleDelta = FontStyle.Bold;
+        Ui.SourceCol(_tripView);
         Ui.AddActionColumn<Trip>(_tripGrid, _tripView, "Satın Al", t =>
             CheckoutForm.Buy(FindForm(), new CartItem { Trip = t, People = _lastRequest?.People ?? 1 }));
         Ui.EmptyText(_tripView, "Önce bir öneri al; seçilen yerin gidiş ve dönüş seferleri burada listelenir.");
@@ -375,6 +376,7 @@ public class DiscoverView : XtraUserControl
         .line { margin-top: 4px; }
         .price { font-weight: bold; color: {{Theme.Hex(Theme.Text)}}; }
         .muted { color: {{Theme.Hex(Theme.Muted)}}; }
+        .real { color: {{Theme.Hex(Theme.Success)}}; font-size: 8.5pt; font-weight: bold; }
         .bad { color: {{Theme.Hex(Theme.Danger)}}; }
         .total { display: flex; flex-direction: row; align-items: center; margin-top: 14px; margin-right: 12px;
                  padding: 12px 16px; border-radius: 10px; background-color: {{Theme.Hex(Theme.PrimaryLight)}}; }
@@ -403,8 +405,12 @@ public class DiscoverView : XtraUserControl
         var req = _lastRequest;
         var city = rec.City;
 
+        Cursor = Cursors.WaitCursor;
         var outTrips = AppServices.Trips.Search(req.Origin.Id, city.Id, req.Start);
+        var flightNotice = AppServices.Trips.LastNotice;
         var backTrips = AppServices.Trips.Search(city.Id, req.Origin.Id, req.End);
+        flightNotice ??= AppServices.Trips.LastNotice;
+        Cursor = Cursors.Default;
         backTrips.ForEach(t => t.Direction = "Dönüş");
         var hotels = AppServices.Hotels.Search(city.Id, req.Start, req.End, req.People);
 
@@ -417,7 +423,8 @@ public class DiscoverView : XtraUserControl
         var rooms = Math.Max(1, (req.People + 1) / 2);
 
         string TripLine(string label, Trip t) =>
-            $"<div class='line'>{t.Icon} <b>{label}:</b> {H(t.Company)} {H(t.Code)}</div>" +
+            $"<div class='line'>{t.Icon} <b>{label}:</b> {H(t.Company)} {H(t.Code)}" +
+            (t.IsReal ? " <span class='real'>✔ Gerçek fiyat</span>" : "") + "</div>" +
             $"<div class='line muted'>{H(t.FromCity)} {t.DepartTime:HH:mm} → {H(t.ToCity)} {t.ArriveTime:HH:mm} · {H(t.Duration)} · {t.DepartTime:dd MMMM ddd}</div>" +
             $"<div class='line price'>{t.Price * req.People:#,##0} ₺</div>";
 
@@ -451,6 +458,8 @@ public class DiscoverView : XtraUserControl
                 ? $"<div class='ok'>✔ Bütçene uygun · {req.Budget - total:#,##0} ₺ artıyor</div>"
                 : $"<div class='over'>✖ Bütçeni {total - req.Budget:#,##0} ₺ aşıyor</div>");
         sb.Append("</div>");
+        if (flightNotice != null)
+            sb.Append($"<div class='text muted'>⚠ {H(flightNotice)}</div>");
         if (rec.EstimatedDailyCost > 0)
             sb.Append($"<div class='text muted'>Yeme-içme ve gezi için kişi başı günlük ~{rec.EstimatedDailyCost:#,##0} ₺ ayırmanı öneririm.</div>");
 

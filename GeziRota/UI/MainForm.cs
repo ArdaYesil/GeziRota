@@ -249,8 +249,7 @@ public class MainForm : XtraForm
         // Çıkış yapılınca hesap sayfasında kalınmasın
         if (u == null && _currentKey != null && AccountKeys.Contains(_currentKey)) Show("discover");
         if (u == null && AccountKeys.Contains(_returnKey)) _returnKey = "discover";
-        _aiInfo.Text = AiService.HasExplicitKey
-            ? $"🤖 Yapay zekâ: Claude ({AiService.Model})"
-            : "🤖 API anahtarı yok · çevrimdışı öneri yedekte";
+        _aiInfo.Text = (AiService.HasExplicitKey ? "🤖 Yapay zekâ: Claude" : "🤖 AI anahtarı yok · çevrimdışı öneri") + "\n" +
+                       (AppServices.Flights.IsConfigured ? "✈ Uçuşlar: Ignav (gerçek fiyat)" : "✈ Uçuşlar: örnek veri");
     }
 }

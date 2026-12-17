@@ -6,6 +6,8 @@ using DevExpress.XtraEditors.Repository;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Grid;
+using GeziRota.Models;
+using GeziRota.Services;
 
 namespace GeziRota.UI;
 
@@ -74,6 +76,45 @@ public static class Ui
     }
 
     public static string Money => "#,##0 ₺";
+
+    /// <summary>Seferin verisinin nereden geldiğini gösteren sütun: gerçek veri yeşil, örnek veri gri.</summary>
+    public static void SourceCol(GridView view)
+    {
+        var col = Col(view, nameof(Trip.Source), "Kaynak", 115);
+        view.RowCellStyle += (_, e) =>
+        {
+            if (e.Column != col || view.GetRow(e.RowHandle) is not Trip t) return;
+            e.Appearance.ForeColor = t.IsReal ? Theme.Success : Theme.Muted;
+            if (t.IsReal) e.Appearance.FontStyleDelta = FontStyle.Bold;
+        };
+    }
+
+    /// <summary>Uçuş verisinin durumu: gerçek veri alınamadıysa nedeni, anahtar yoksa bilgi notu; sorun yoksa null.</summary>
+    public static string? FlightNotice(string? lastNotice) =>
+        lastNotice ?? (AppServices.Flights.IsConfigured ? null
+            : "ℹ  Uçuş fiyatları örnek veridir. Gerçek fiyatlar için Ayarlar'a Ignav anahtarı gir.");
+
+    /// <summary>Başlık altına konan ince bilgi şeridi (boşken gizlenir).</summary>
+    public static (Control host, Action<string?> set) NoticeBar()
+    {
+        var host = new PanelControl { Dock = DockStyle.Top, Height = Theme.Px(48), BorderStyle = BorderStyles.NoBorder, Padding = Theme.Px(24, 0, 24, 10) };
+        Theme.Back(host, Theme.Background);
+        var label = new LabelControl { Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None, Padding = Theme.Px(12, 0, 12, 0) };
+        label.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        label.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
+        label.Appearance.Options.UseBackColor = label.Appearance.Options.UseForeColor = true;
+        host.Controls.Add(label);
+        return (host, text =>
+        {
+            host.Visible = text != null;
+            if (text == null) return;
+            var warn = !text.StartsWith("ℹ");
+            label.Text = text;
+            label.ToolTip = text;
+            label.Appearance.BackColor = warn ? Theme.WarningBack : Theme.PrimaryLight;
+            label.Appearance.ForeColor = warn ? Theme.WarningText : Theme.PrimaryDark;
+        });
+    }
 
     /// <summary>Satıra bir "Satın Al" düğmesi ekler; tıklanınca o satırın nesnesi verilir.</summary>
     public static void AddActionColumn<T>(GridControl grid, GridView view, string caption, Action<T> onClick, Color? color = null) where T : class

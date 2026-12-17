@@ -79,10 +79,22 @@ public static class Database
                 PlanText TEXT NOT NULL, CreatedAt TEXT NOT NULL);
             """);
 
+        // Sonradan eklenen sütunlar: eski veritabanları da açılırken güncellenir
+        AddColumnIfMissing(con, "Trips", "Source", "TEXT NOT NULL DEFAULT 'Simülasyon'");
+        AddColumnIfMissing(con, "GeneratedRoutes", "RealFlights", "INTEGER NOT NULL DEFAULT 0");
+
         using var cmd = con.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM Cities";
         if (Convert.ToInt32(cmd.ExecuteScalar()) == 0)
             Seed(con);
+    }
+
+    private static void AddColumnIfMissing(SqliteConnection con, string table, string column, string definition)
+    {
+        using var check = con.CreateCommand();
+        check.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = '{column}'";
+        if (Convert.ToInt32(check.ExecuteScalar()) > 0) return;
+        Exec(con, $"ALTER TABLE {table} ADD COLUMN {column} {definition}");
     }
 
     private static void Seed(SqliteConnection con)

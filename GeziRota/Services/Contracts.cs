@@ -1,4 +1,4 @@
-using GeziRota.Models;
+﻿using GeziRota.Models;
 
 namespace GeziRota.Services;
 
@@ -19,7 +19,30 @@ public interface ICityRepository
 public interface ITripRepository
 {
     List<Trip> Search(int fromId, int toId, DateTime day, string? type = null);
+
+    /// <summary>Son aramada gerçek uçuş verisi alınamadıysa nedeni; sorun yoksa null.</summary>
+    string? LastNotice { get; }
 }
+
+/// <summary>
+/// Gerçek uçuş verisi kaynağı. Şu an Ignav ile uygulanır;
+/// başka bir sağlayıcı (ör. SerpApi, Travelpayouts) aynı arayüzle eklenebilir.
+/// </summary>
+public interface IFlightProvider
+{
+    string Name { get; }
+
+    /// <summary>Anahtar girilmiş mi? Girilmemişse hiç denenmez.</summary>
+    bool IsConfigured { get; }
+
+    /// <summary>Bu şehir için havalimanı kodu biliniyor mu?</summary>
+    bool Supports(City city);
+
+    /// <summary>O günün tek yön uçuşları. Hata olursa <see cref="FlightProviderException"/> fırlatır.</summary>
+    List<Trip> Search(City from, City to, DateTime day);
+}
+
+public class FlightProviderException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>Oteller ve konaklama fiyatları.</summary>
 public interface IHotelRepository

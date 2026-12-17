@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using GeziRota.Data;
 
 namespace GeziRota.Services;
@@ -7,6 +7,9 @@ namespace GeziRota.Services;
 public class AppSettings
 {
     public string ApiKey { get; set; } = "";
+
+    /// <summary>Ignav anahtarı: gerçek uçuş verisi için. Boşsa uçuşlar uygulama tarafından üretilir.</summary>
+    public string FlightApiKey { get; set; } = "";
     public string Skin { get; set; } = "WXI";
 
     private static string FilePath => Path.Combine(Database.AppFolder, "settings.json");

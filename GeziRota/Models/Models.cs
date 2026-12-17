@@ -1,4 +1,4 @@
-namespace GeziRota.Models;
+﻿namespace GeziRota.Models;
 
 public class User
 {
@@ -44,6 +44,11 @@ public class Trip
     public decimal Price { get; set; }
     public int TotalSeats { get; set; }
     public int SoldSeats { get; set; }
+
+    /// <summary>Verinin nereden geldiği: "Ignav" (gerçek) ya da "Simülasyon" (uygulamanın ürettiği).</summary>
+    public string Source { get; set; } = SimulatedSource;
+    public const string SimulatedSource = "Simülasyon";
+    public bool IsReal => Source != SimulatedSource;
 
     public int FreeSeats => TotalSeats - SoldSeats;
     public string Direction { get; set; } = "Gidiş";

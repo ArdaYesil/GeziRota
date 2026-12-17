@@ -30,6 +30,16 @@ Ya da `GeziRota.slnx` dosyasını Visual Studio'da açıp F5. DevExpress 26.1 bi
 Hiçbiri yoksa "Keşfet" ekranı **çevrimdışı öneri motoruna** (ilgi alanı + mevsim + mesafe + bütçe puanlaması)
 düşer ve üstte sarı bir uyarı gösterir; uygulama çalışmaya devam eder. AI Asistan sohbeti ise anahtar ister.
 
+## Bilet verisi
+
+- **Uçak:** Ayarlar'a bir **Ignav** API anahtarı girilirse uçuşlar havayollarının gerçek fiyat ve saatleriyle gelir
+  ([ignav.com](https://www.ignav.com), kayıt yalnızca e-posta ister; 1.000 ücretsiz istek). Aynı gün ve güzergâh yalnızca bir kez sorgulanır,
+  sonra veritabanından gelir; böylece kota korunur. Anahtar yoksa, internet yoksa ya da istek başarısız olursa
+  uygulamanın ürettiği örnek uçuşlar gösterilir ve ekranda kısa bir uyarı çıkar.
+- **Otobüs ve tren:** Bu firmaların herkese açık bir API'si olmadığı için seferler uygulama tarafından üretilir
+  (mesafeye göre süre ve fiyat, gerçek firma adları). Her seferin **Kaynak** sütununda "Ignav" ya da "Simülasyon" yazar.
+- Tasarım: `IFlightProvider` arayüzü + `IgnavFlightProvider`; `TripRepository` sağlayıcıyı yapıcıdan alır,
+  başka bir uçuş kaynağı eklemek için yalnızca yeni bir sınıf yazmak yeterlidir.
 ## Ekranlar
 
 | Ekran | Ne yapar |
@@ -72,6 +82,7 @@ GeziRota/
   Services/OfflineRecommendationService.cs  İnternetsiz yedek öneri motoru
   Services/PackageService.cs    "Bu bileti alırsan burada kalırsın" paket seçimi
   Services/AiService.cs         Claude istemcisi + AI Asistan sohbet istemcisi
+  Services/IgnavFlightProvider.cs   Gerçek uçuş fiyat ve saatleri (Ignav API)
   UI/Theme.cs                   Renk paleti, yazı tipi ve ekran ölçeğine göre boyutlandırma
   UI/                           MainForm (sol menü), Keşfet, arama ekranları, giriş sayfası, ödeme, profil, plan düzenleme
 ```

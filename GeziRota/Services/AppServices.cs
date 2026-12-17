@@ -1,4 +1,4 @@
-using GeziRota.Data;
+﻿using GeziRota.Data;
 
 namespace GeziRota.Services;
 
@@ -10,6 +10,7 @@ public static class AppServices
 {
     public static ICityRepository Cities { get; private set; } = null!;
     public static ITripRepository Trips { get; private set; } = null!;
+    public static IFlightProvider Flights { get; private set; } = null!;
     public static IHotelRepository Hotels { get; private set; } = null!;
     public static IBookingRepository Bookings { get; private set; } = null!;
     public static IPlanRepository Plans { get; private set; } = null!;
@@ -24,7 +25,9 @@ public static class AppServices
 
         var cities = new CityRepository();
         Cities = cities;
-        Trips = new TripRepository(cities);
+        // Uçuşlar: anahtar girildiyse Ignav'dan gerçek veri, yoksa üretilen veri
+        Flights = new IgnavFlightProvider(() => AppSettings.Current.FlightApiKey);
+        Trips = new TripRepository(cities, Flights);
         Hotels = new HotelRepository();
         Bookings = new BookingRepository();
         Plans = new PlanRepository();

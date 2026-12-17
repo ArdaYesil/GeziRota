@@ -18,6 +18,7 @@ public class TicketSearchView : XtraUserControl
     private readonly GridControl _grid;
     private readonly GridView _view;
     private string _emptyText = "Güzergâhı ve tarihi seçip \"Sefer Ara\"ya bas.";
+    private readonly Action<string?> _setNotice;
 
     public TicketSearchView()
     {
@@ -50,11 +51,17 @@ public class TicketSearchView : XtraUserControl
         Ui.Col(_view, nameof(Trip.Duration), "Süre", 100);
         Ui.Col(_view, nameof(Trip.FreeSeats), "Boş koltuk", 80);
         Ui.Col(_view, nameof(Trip.Price), "Kişi başı", 90, Ui.Money).AppearanceCell.FontStyleDelta = FontStyle.Bold;
+        Ui.SourceCol(_view);
         Ui.AddActionColumn<Trip>(_grid, _view, "Satın Al", t =>
             CheckoutForm.Buy(FindForm(), new CartItem { Trip = t, People = (int)_people.Value }));
         Ui.EmptyText(_view, () => _emptyText);
 
+        var (noticeHost, setNotice) = Ui.NoticeBar();
+        _setNotice = setNotice;
+        _setNotice(Ui.FlightNotice(null));
+
         Controls.Add(Ui.Card(_grid));
+        Controls.Add(noticeHost);
         Controls.Add(bar);
         Controls.Add(Ui.Header("🎫 Bilet Ara", "Uçak, otobüs ve tren seferlerini karşılaştır, en uygununu seç."));
         CheckoutForm.Purchased += (_, _) => { if (!IsDisposed && _grid.DataSource != null) Search(); };
@@ -66,7 +73,10 @@ public class TicketSearchView : XtraUserControl
         var to = Convert.ToInt32(_to.EditValue ?? 0);
         if (from == 0 || to == 0 || from == to) { Ui.Warn(FindForm(), "Farklı iki şehir seç."); return; }
         _emptyText = "Bu güzergâh ve tarih için sefer bulunamadı.\n(Yurt dışı şehirlere yalnızca uçak var; yakın şehirler arasında uçak yok.)";
-        _grid.DataSource = AppServices.Trips.Search(from, to, _date.DateTime, _type.Text);
+        Cursor = Cursors.WaitCursor;
+        try { _grid.DataSource = AppServices.Trips.Search(from, to, _date.DateTime, _type.Text); }
+        finally { Cursor = Cursors.Default; }
+        _setNotice(Ui.FlightNotice(AppServices.Trips.LastNotice));
     }
 
     internal static LookUpEdit CityLookUp()
