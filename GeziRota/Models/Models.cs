@@ -95,6 +95,19 @@ public class Booking
     public string Status { get; set; } = "";
     public string PackageCode { get; set; } = "";
     public DateTime CreatedAt { get; set; }
+
+    // Bilet rezervasyonlarında seferin ayrıntıları ("Seferlerim" kartları için)
+    public string TripType { get; set; } = "";
+    public string Company { get; set; } = "";
+    public string TripCode { get; set; } = "";
+    public string FromCity { get; set; } = "";
+    public string ToCity { get; set; } = "";
+    public string Seats { get; set; } = "";
+
+    public bool IsTicket => Kind == "Bilet";
+    public bool IsCancelled => Status == "İptal";
+    public bool IsUpcoming => !IsCancelled && StartDate > DateTime.Now;
+    public string Icon => TripType switch { "Uçak" => "✈", "Tren" => "🚆", "Otobüs" => "🚌", _ => "🏨" };
 }
 
 public class TravelPlan

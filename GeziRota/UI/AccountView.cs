@@ -1,0 +1,186 @@
+﻿using System.Text;
+using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
+using DevExpress.XtraLayout;
+using GeziRota.Models;
+using GeziRota.Services;
+
+namespace GeziRota.UI;
+
+/// <summary>
+/// Hesabım: profil kartı, gezi özeti (yaklaşan sefer, rezervasyon, plan, harcama),
+/// sıradaki sefer ve aynı sayfada bilgi / şifre güncelleme.
+/// </summary>
+public class AccountView : AccountViewBase
+{
+    private readonly HtmlContentControl _summary = new() { Dock = DockStyle.Top };
+    private readonly TextEdit _name = new();
+    private readonly TextEdit _email = new();
+    private readonly TextEdit _current = new();
+    private readonly TextEdit _new = new();
+    private readonly TextEdit _new2 = new();
+
+    public AccountView() : base("👤 Hesabım", "Profil bilgilerin, gezi özetin ve şifren.")
+    {
+        _summary.Height = Theme.Px(208);
+        _summary.BackColor = Theme.Background;
+        _summary.HtmlTemplate.Styles = Css;
+        _summary.ElementMouseClick += (_, e) =>
+        {
+            for (var el = e.Element; el != null; el = el.ParentElement)
+                if (el.Id.StartsWith("go-")) { (FindForm() as MainForm)?.Navigate(el.Id[3..]); return; }
+        };
+
+        foreach (var t in new[] { _current, _new, _new2 }) t.Properties.UseSystemPasswordChar = true;
+        _new.Properties.NullValuePrompt = "En az 6 karakter, harf + rakam";
+        _new2.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) ChangePassword(); };
+
+        var profile = FormCard("📝 Bilgilerim", "Adın ve e-posta adresin.",
+            Ui.Button("Bilgileri Kaydet", (_, _) => SaveProfile(), true), ("Ad Soyad", _name), ("E-posta", _email));
+        var password = FormCard("🔑 Şifre Değiştir", "Güvenliğin için şifreni ara sıra değiştir.",
+            Ui.Button("Şifreyi Değiştir", (_, _) => ChangePassword(), true),
+            ("Mevcut şifre", _current), ("Yeni şifre", _new), ("Yeni şifre (tekrar)", _new2));
+
+        // İki form kartı yan yana, eşit genişlikte
+        var forms = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = Theme.Background, Padding = Theme.Px(0, 14, 0, 0) };
+        forms.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        forms.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        forms.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        profile.Margin = Theme.Px(0, 0, 8, 0);
+        password.Margin = Theme.Px(8, 0, 0, 0);
+        forms.Controls.Add(profile, 0, 0);
+        forms.Controls.Add(password, 1, 0);
+
+        Content.Controls.Add(forms);
+        Content.Controls.Add(_summary);
+    }
+
+    /// <summary>Başlıklı, beyaz bir form kartı: alanlar alt alta, en altta düğme.</summary>
+    private static Control FormCard(string title, string subtitle, SimpleButton button, params (string caption, Control editor)[] fields)
+    {
+        var lc = new LayoutControl { Dock = DockStyle.Fill };
+        lc.Root.GroupBordersVisible = false;
+        foreach (var (caption, editor) in fields)
+            lc.Root.AddItem(caption, editor).TextLocation = DevExpress.Utils.Locations.Top;
+        var bi = lc.Root.AddItem("", button);
+        bi.TextVisible = false;
+        bi.SizeConstraintsType = SizeConstraintsType.Custom;
+        bi.MinSize = new Size(100, 40);
+        bi.MaxSize = new Size(0, 40);
+        lc.Root.AddItem(new EmptySpaceItem());
+
+        var head = new PanelControl { Dock = DockStyle.Top, Height = Theme.Px(62), BorderStyle = BorderStyles.NoBorder, Padding = Theme.Px(14, 12, 14, 0) };
+        Theme.Back(head, Theme.Surface);
+        var sub = new LabelControl { Text = subtitle, Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.None, Height = Theme.Px(20) };
+        sub.Appearance.ForeColor = Theme.Muted;
+        sub.Appearance.Options.UseForeColor = true;
+        var t = new LabelControl { Text = title, Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.None, Height = Theme.Px(26) };
+        t.Appearance.Font = new Font(Theme.FontName, 12f, FontStyle.Bold);
+        t.Appearance.ForeColor = Theme.Text;
+        t.Appearance.Options.UseFont = t.Appearance.Options.UseForeColor = true;
+        head.Controls.Add(sub);
+        head.Controls.Add(t);
+
+        var body = new PanelControl { Dock = DockStyle.Fill, BorderStyle = BorderStyles.NoBorder };
+        Theme.Back(body, Theme.Surface);
+        body.Controls.Add(lc);
+        body.Controls.Add(head);
+        var card = Ui.Card(body, Padding.Empty);
+        card.Dock = DockStyle.Fill;
+        return card;
+    }
+
+    protected override void LoadData(int userId)
+    {
+        var user = AppServices.Auth.CurrentUser!;
+        _name.Text = user.FullName;
+        _email.Text = user.Email;
+        _current.Text = _new.Text = _new2.Text = "";
+
+        var bookings = AppServices.Bookings.GetByUser(userId);
+        var plans = AppServices.Plans.GetByUser(userId);
+        RenderSummary(user, bookings, plans.Count);
+    }
+
+    private static string H(string s) => s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+
+    /// <summary>"Arda Yeşil" → "AY"</summary>
+    private static string Initials(string name) =>
+        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpper(p[0])));
+
+    private void RenderSummary(User user, List<Booking> bookings, int planCount)
+    {
+        var upcoming = bookings.Where(b => b.IsTicket && b.IsUpcoming).OrderBy(b => b.StartDate).ToList();
+        var active = bookings.Count(b => !b.IsCancelled);
+        var spent = bookings.Where(b => !b.IsCancelled).Sum(b => b.TotalPrice);
+
+        string Stat(string value, string label, string link) =>
+            $"<div class='stat' id='go-{link}'><div class='num'>{value}</div><div class='lbl'>{label}</div></div>";
+
+        var sb = new StringBuilder("<div class='wrap'><div class='top'>");
+        sb.Append("<div class='profile'>")
+          .Append($"<div class='avatar'>{H(Initials(user.FullName))}</div>")
+          .Append($"<div class='who'><div class='name'>{H(user.FullName)}</div><div class='mail'>{H(user.Email)}</div>")
+          .Append("<div class='member'>✔ GeziRota üyesi</div></div></div>");
+        sb.Append("<div class='stats'>")
+          .Append(Stat(upcoming.Count.ToString(), "Yaklaşan sefer", "mytrips"))
+          .Append(Stat(active.ToString(), "Rezervasyon", "bookings"))
+          .Append(Stat(planCount.ToString(), "Gezi planı", "plans"))
+          .Append(Stat($"{spent:#,##0} ₺", "Toplam harcama", "bookings"))
+          .Append("</div></div>");
+
+        if (upcoming.FirstOrDefault() is { } next)
+            sb.Append("<div class='next' id='go-mytrips'>")
+              .Append($"<div class='nexticon'>{next.Icon}</div><div class='nextmain'><div class='nextlbl'>Sıradaki seferin · {MyTripsView.Countdown(next.StartDate)}</div>")
+              .Append($"<div class='nextroute'>{H(next.FromCity)} → {H(next.ToCity)}  <span class='nextwhen'>{next.StartDate:dd MMMM dddd, HH:mm} · {H(next.Company)} {H(next.TripCode)}</span></div></div>")
+              .Append("<div class='nextgo'>Seferlerim →</div></div>");
+        else
+            sb.Append("<div class='next empty' id='go-discover'><div class='nexticon'>🧭</div><div class='nextmain'>")
+              .Append("<div class='nextlbl'>Yaklaşan bir seferin yok</div><div class='nextroute'>Yeni bir gezi planlayalım mı?</div></div>")
+              .Append("<div class='nextgo'>Keşfet →</div></div>");
+        sb.Append("</div>");
+        _summary.HtmlTemplate.Template = sb.ToString();
+    }
+
+    private void SaveProfile()
+    {
+        if (!AppServices.Auth.UpdateProfile(_name.Text, _email.Text, out var error)) { Ui.Warn(FindForm(), error); return; }
+        Ui.Info(FindForm(), "Bilgilerin güncellendi.");
+    }
+
+    private void ChangePassword()
+    {
+        if (_new.Text != _new2.Text) { Ui.Warn(FindForm(), "Yeni şifreler aynı değil."); return; }
+        if (!AppServices.Auth.ChangePassword(_current.Text, _new.Text, out var error)) { Ui.Warn(FindForm(), error); return; }
+        _current.Text = _new.Text = _new2.Text = "";
+        Ui.Info(FindForm(), "Şifren değiştirildi.");
+    }
+
+    private static string Css => $$"""
+        .wrap { padding: 0; }
+        .top { display: flex; flex-direction: row; }
+        .profile { display: flex; flex-direction: row; align-items: center; width: 340px; margin-right: 14px; padding: 18px 20px;
+                   border-radius: 10px; background-color: {{Theme.Hex(Theme.PrimaryDark)}}; }
+        .avatar { width: 64px; height: 64px; border-radius: 32px; background-color: {{Theme.Hex(Theme.Accent)}}; color: white;
+                  font-size: 20pt; font-weight: bold; display: flex; align-items: center; justify-content: center; }
+        .who { margin-left: 16px; }
+        .name { font-size: 15pt; font-weight: bold; color: white; }
+        .mail { color: #BFE3E8; margin-top: 2px; }
+        .member { margin-top: 8px; font-size: 9pt; color: #8FD4C0; }
+        .stats { display: flex; flex-direction: row; flex-grow: 1; }
+        .stat { flex-grow: 1; flex-basis: 0; min-width: 0; margin-right: 12px; padding: 16px 14px; border-radius: 10px;
+                background-color: white; border: 1px solid {{Theme.Hex(Theme.Border)}}; }
+        .stat:hover { border-color: {{Theme.Hex(Theme.Primary)}}; }
+        .num { font-size: 16pt; font-weight: bold; white-space: nowrap; color: {{Theme.Hex(Theme.Primary)}}; }
+        .lbl { margin-top: 2px; color: {{Theme.Hex(Theme.Muted)}}; }
+        .next { display: flex; flex-direction: row; align-items: center; margin-top: 14px; margin-right: 12px; padding: 14px 18px;
+                border-radius: 10px; background-color: {{Theme.Hex(Theme.PrimaryLight)}}; }
+        .next:hover { background-color: #D2EEF1; }
+        .nexticon { font-size: 20pt; width: 48px; }
+        .nextmain { flex-grow: 1; }
+        .nextlbl { font-size: 9pt; font-weight: bold; color: {{Theme.Hex(Theme.Primary)}}; }
+        .nextroute { margin-top: 2px; font-size: 13pt; font-weight: bold; color: {{Theme.Hex(Theme.PrimaryDark)}}; }
+        .nextwhen { font-size: 10pt; font-weight: normal; color: {{Theme.Hex(Theme.Text)}}; }
+        .nextgo { font-weight: bold; color: {{Theme.Hex(Theme.Primary)}}; }
+        """;
+}

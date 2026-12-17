@@ -101,6 +101,12 @@ public sealed class BookingRepository : RepositoryBase, IBookingRepository
                 b.Title = $"{r.GetString(11)} • {r.GetString(12)} {r.GetString(13)}";
                 b.Detail = $"{r.GetString(14)} → {r.GetString(15)}, koltuk: {(r.IsDBNull(6) ? "-" : r.GetString(6))}";
                 b.EndDate = ParseDate(r.GetString(16));
+                b.TripType = r.GetString(11);
+                b.Company = r.GetString(12);
+                b.TripCode = r.GetString(13);
+                b.FromCity = r.GetString(14);
+                b.ToCity = r.GetString(15);
+                b.Seats = r.IsDBNull(6) ? "" : r.GetString(6);
             }
             else
             {

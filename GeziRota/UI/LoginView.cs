@@ -173,13 +173,13 @@ public class LoginView : XtraUserControl
         box.Location = new Point(Math.Max(Theme.Px(16), (area.Width - box.Width) / 2), Math.Max(Theme.Px(16), (area.Height - box.Height) / 2));
 
     /// <summary>Sayfa her açıldığında: neden giriş istendiğini yaz, alanları temizle.</summary>
-    public void Prepare(string? reason)
+    public void Prepare(string? reason, bool register = false)
     {
-        _reason.Text = "🔒  " + (reason ?? "Bilet ve otel satın almak için giriş yapmalısın.");
+        _reason.Text = "🔒  " + (reason ?? "Giriş yapınca seferlerin, rezervasyonların, gezi planların ve ayarların açılır.");
         _loginPass.Text = _regPass.Text = _regPass2.Text = "";
-        _tabs.SelectedTabPageIndex = 0;
+        _tabs.SelectedTabPageIndex = register ? 1 : 0;
         Arrange();
-        BeginInvoke(() => _loginEmail.Focus());
+        BeginInvoke(() => (register ? _regName : _loginEmail).Focus());
     }
 
     private static Control BuildLayout(SimpleButton button, params (string caption, Control editor)[] fields)
