@@ -19,6 +19,8 @@ public class AccountView : AccountViewBase
     private readonly TextEdit _current = new();
     private readonly TextEdit _new = new();
     private readonly TextEdit _new2 = new();
+    private readonly FormFeedback _profileFeedback = new();
+    private readonly FormFeedback _passFeedback = new();
 
     public AccountView() : base("👤 Hesabım", "Profil bilgilerin, gezi özetin ve şifren.")
     {
@@ -35,10 +37,12 @@ public class AccountView : AccountViewBase
         _new.Properties.NullValuePrompt = "En az 6 karakter, harf + rakam";
         _new2.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) ChangePassword(); };
 
-        var profile = FormCard("📝 Bilgilerim", "Adın ve e-posta adresin.",
-            Ui.Button("Bilgileri Kaydet", (_, _) => SaveProfile(), true), ("Ad Soyad", _name), ("E-posta", _email));
-        var password = FormCard("🔑 Şifre Değiştir", "Güvenliğin için şifreni ara sıra değiştir.",
-            Ui.Button("Şifreyi Değiştir", (_, _) => ChangePassword(), true),
+        _profileFeedback.Watch(_name, _email);
+        _passFeedback.Watch(_current, _new, _new2);
+        var profile = FormCard("📝 Bilgilerim", "Adın ve e-posta adresin.", _profileFeedback,
+            Ui.Button("Bilgileri Kaydet", (_, _) => SaveProfile(), true), null, ("Ad Soyad", _name), ("E-posta", _email));
+        var password = FormCard("🔑 Şifre Değiştir", "Güvenliğin için şifreni ara sıra değiştir.", _passFeedback,
+            Ui.Button("Şifreyi Değiştir", (_, _) => ChangePassword(), true), new PasswordHint(_new, _new2),
             ("Mevcut şifre", _current), ("Yeni şifre", _new), ("Yeni şifre (tekrar)", _new2));
 
         // İki form kartı yan yana, eşit genişlikte
@@ -56,12 +60,19 @@ public class AccountView : AccountViewBase
     }
 
     /// <summary>Başlıklı, beyaz bir form kartı: alanlar alt alta, en altta düğme.</summary>
-    private static Control FormCard(string title, string subtitle, SimpleButton button, params (string caption, Control editor)[] fields)
+    private static Control FormCard(string title, string subtitle, FormFeedback feedback, SimpleButton button, PasswordHint? hint,
+        params (string caption, Control editor)[] fields)
     {
         var lc = new LayoutControl { Dock = DockStyle.Fill };
         lc.Root.GroupBordersVisible = false;
+        feedback.Attach(lc);   // uyarı / başarı kutusu alanların üstünde
+        LayoutControlItem? last = null;
         foreach (var (caption, editor) in fields)
-            lc.Root.AddItem(caption, editor).TextLocation = DevExpress.Utils.Locations.Top;
+        {
+            last = lc.Root.AddItem(caption, editor);
+            last.TextLocation = DevExpress.Utils.Locations.Top;
+        }
+        if (hint != null && last != null) hint.AddBelow(lc, last);
         var bi = lc.Root.AddItem("", button);
         bi.TextVisible = false;
         bi.SizeConstraintsType = SizeConstraintsType.Custom;
@@ -144,16 +155,43 @@ public class AccountView : AccountViewBase
 
     private void SaveProfile()
     {
-        if (!AppServices.Auth.UpdateProfile(_name.Text, _email.Text, out var error)) { Ui.Warn(FindForm(), error); return; }
-        Ui.Info(FindForm(), "Bilgilerin güncellendi.");
+        _profileFeedback.Clear();
+        if (AppServices.Auth.UpdateProfile(_name.Text, _email.Text, out var error))
+        {
+            _profileFeedback.Success("Bilgilerin güncellendi", "Yeni adın ve e-posta adresin kaydedildi.");
+            return;
+        }
+        switch (AppServices.Auth.LastErrorField)
+        {
+            case AuthField.Name: _profileFeedback.Error("Ad soyad eksik", error, _name); break;
+            case AuthField.EmailTaken:
+                _profileFeedback.Error("Bu e-posta başka bir hesapta", "Bu adres başka bir kullanıcıya ait. Farklı bir e-posta yaz.", _email); break;
+            case AuthField.Email: _profileFeedback.Error("E-posta adresini kontrol et", error, _email); break;
+            default: _profileFeedback.Error("Kaydedilemedi", error); break;
+        }
     }
 
     private void ChangePassword()
     {
-        if (_new.Text != _new2.Text) { Ui.Warn(FindForm(), "Yeni şifreler aynı değil."); return; }
-        if (!AppServices.Auth.ChangePassword(_current.Text, _new.Text, out var error)) { Ui.Warn(FindForm(), error); return; }
+        _passFeedback.Clear();
+        if (_current.Text.Length == 0) { _passFeedback.Error("Şifre değiştirilemedi", "Önce mevcut şifreni yaz.", _current); return; }
+        if (_new.Text != _new2.Text)
+        {
+            _passFeedback.Error("Şifreler eşleşmiyor", "\"Yeni şifre\" ve \"Yeni şifre (tekrar)\" alanlarına aynı şifreyi yaz.", _new2);
+            return;
+        }
+        if (!AppServices.Auth.ChangePassword(_current.Text, _new.Text, out var error))
+        {
+            switch (AppServices.Auth.LastErrorField)
+            {
+                case AuthField.CurrentPassword: _passFeedback.Error("Mevcut şifre yanlış", error, _current); break;
+                case AuthField.Password: _passFeedback.Error("Yeni şifre uygun değil", error, _new); break;
+                default: _passFeedback.Error("Şifre değiştirilemedi", error); break;
+            }
+            return;
+        }
         _current.Text = _new.Text = _new2.Text = "";
-        Ui.Info(FindForm(), "Şifren değiştirildi.");
+        _passFeedback.Success("Şifren değiştirildi", "Bir sonraki girişte yeni şifreni kullan.");
     }
 
     private static string Css => $$"""

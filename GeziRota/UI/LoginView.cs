@@ -20,6 +20,8 @@ public class LoginView : XtraUserControl
     private readonly TextEdit _regPass2 = new();
     private readonly XtraTabControl _tabs = new() { Dock = DockStyle.Fill };
     private readonly LabelControl _reason = new();
+    private readonly FormFeedback _loginFeedback = new();
+    private readonly FormFeedback _regFeedback = new();
 
     private readonly PanelControl _hero = new() { Dock = DockStyle.Left, BorderStyle = BorderStyles.NoBorder };
     private readonly PanelControl _heroBox = new() { BorderStyle = BorderStyles.NoBorder };
@@ -59,13 +61,39 @@ public class LoginView : XtraUserControl
         _regEmail.Properties.NullValuePrompt = "ornek@eposta.com";
         _regPass.Properties.NullValuePrompt = "En az 6 karakter, harf + rakam";
 
+        // Hatalar formun içinde, renkli kutuda gösterilir (açılır pencere yok)
+        _loginFeedback.Watch(_loginEmail, _loginPass);
+        _regFeedback.Watch(_regName, _regEmail, _regPass, _regPass2);
+        _regFeedback.LinkClicked += link =>
+        {
+            if (link != "login") return;
+            _loginEmail.Text = _regEmail.Text;
+            _tabs.SelectedTabPageIndex = 0;
+            _loginFeedback.Clear();
+            BeginInvoke(() => _loginPass.Focus());
+        };
+        _loginFeedback.LinkClicked += link =>
+        {
+            if (link != "register") return;
+            _regEmail.Text = _loginEmail.Text;
+            _tabs.SelectedTabPageIndex = 1;
+            BeginInvoke(() => _regName.Focus());
+        };
+        _regPass2.Properties.NullValuePrompt = "Şifreni tekrar yaz";
+        _regName.Properties.NullValuePrompt = "Adın ve soyadın";
+
         var loginPage = new XtraTabPage { Text = "Giriş Yap" };
-        loginPage.Controls.Add(BuildLayout(Ui.Button("Giriş Yap", (_, _) => DoLogin(), true),
+        loginPage.Controls.Add(BuildLayout(_loginFeedback, Ui.Button("Giriş Yap", (_, _) => DoLogin(), true),
             ("E-posta", _loginEmail), ("Şifre", _loginPass)));
         var regPage = new XtraTabPage { Text = "Kayıt Ol" };
-        regPage.Controls.Add(BuildLayout(Ui.AccentButton("Hesap Oluştur", (_, _) => DoRegister()),
-            ("Ad Soyad", _regName), ("E-posta", _regEmail), ("Şifre", _regPass), ("Şifre (tekrar)", _regPass2)));
+        var regLayout = BuildLayout(_regFeedback, Ui.AccentButton("Hesap Oluştur", (_, _) => DoRegister()),
+            ("Ad Soyad", _regName), ("E-posta", _regEmail), ("Şifre", _regPass), ("Şifre (tekrar)", _regPass2));
+        // Şifre kuralları, şifre tekrarı alanının altında canlı gösterilir
+        var hint = new PasswordHint(_regPass, _regPass2);
+        hint.AddBelow(regLayout, regLayout.Root.Items.OfType<DevExpress.XtraLayout.LayoutControlItem>().First(i => i.Control == _regPass2));
+        regPage.Controls.Add(regLayout);
         _tabs.TabPages.AddRange([loginPage, regPage]);
+        _tabs.SelectedPageChanged += (_, _) => { _loginFeedback.Clear(); _regFeedback.Clear(); };
 
         BuildHero();
         BuildForm();
@@ -145,7 +173,7 @@ public class LoginView : XtraUserControl
     {
         Theme.Back(_formSide, Theme.Surface);
         Theme.Back(_formBox, Theme.Surface);
-        _formBox.Size = new Size(Theme.Px(420), Theme.Px(500));
+        _formBox.Size = new Size(Theme.Px(420), Theme.Px(660));   // hata kutusu ve şifre ipucu için yer
 
         var back = Ui.Button("← Vazgeç, geri dön", (_, _) => Cancelled?.Invoke(this, EventArgs.Empty));
         back.Dock = DockStyle.Bottom;
@@ -154,8 +182,8 @@ public class LoginView : XtraUserControl
         tabsHost.Controls.Add(_tabs);
 
         _formBox.Controls.Add(tabsHost);
-        _formBox.Controls.Add(Gap(18, Theme.Surface));
-        _formBox.Controls.Add(TextLabel("Hesabına giriş yap ya da birkaç saniyede yeni hesap oluştur.", 10.5f, Theme.Muted, 46));
+        _formBox.Controls.Add(Gap(6, Theme.Surface));
+        _formBox.Controls.Add(TextLabel("Hesabına giriş yap ya da birkaç saniyede yeni hesap oluştur.", 10.5f, Theme.Muted, 30));
         _formBox.Controls.Add(TextLabel("Hoş geldin 👋", 22f, Theme.Text, 48, FontStyle.Bold));
         _formBox.Controls.Add(back);
         _formSide.Controls.Add(_formBox);
@@ -177,15 +205,18 @@ public class LoginView : XtraUserControl
     {
         _reason.Text = "🔒  " + (reason ?? "Giriş yapınca seferlerin, rezervasyonların, gezi planların ve ayarların açılır.");
         _loginPass.Text = _regPass.Text = _regPass2.Text = "";
+        _loginFeedback.Clear();
+        _regFeedback.Clear();
         _tabs.SelectedTabPageIndex = register ? 1 : 0;
         Arrange();
         BeginInvoke(() => (register ? _regName : _loginEmail).Focus());
     }
 
-    private static Control BuildLayout(SimpleButton button, params (string caption, Control editor)[] fields)
+    private static LayoutControl BuildLayout(FormFeedback feedback, SimpleButton button, params (string caption, Control editor)[] fields)
     {
         var lc = new LayoutControl { Dock = DockStyle.Fill };
         lc.Root.GroupBordersVisible = false;
+        feedback.Attach(lc);   // hata kutusu alanların üstünde
         foreach (var (caption, editor) in fields)
         {
             var item = lc.Root.AddItem(caption, editor);
@@ -202,15 +233,67 @@ public class LoginView : XtraUserControl
 
     private void DoLogin()
     {
+        _loginFeedback.Clear();
         if (AppServices.Auth.Login(_loginEmail.Text, _loginPass.Text, out var error))
+        {
             LoggedIn?.Invoke(this, EventArgs.Empty);
-        else Ui.Warn(FindForm(), error);
+            return;
+        }
+        switch (AppServices.Auth.LastErrorField)
+        {
+            case AuthField.Email when _loginEmail.Text.Trim() != "":
+                _loginFeedback.Error("Hesap bulunamadı", error, _loginEmail, "register", "Bu e-postayla hesap oluştur");
+                break;
+            case AuthField.Email:
+                _loginFeedback.Error("Giriş yapılamadı", error, _loginEmail);
+                break;
+            case AuthField.Password:
+                _loginFeedback.Error("Giriş yapılamadı", error, _loginPass);
+                break;
+            default:
+                _loginFeedback.Error("Giriş yapılamadı", error);
+                break;
+        }
     }
 
     private void DoRegister()
     {
-        if (_regPass.Text != _regPass2.Text) { Ui.Warn(FindForm(), "Şifreler aynı değil."); return; }
-        if (!AppServices.Auth.Register(_regName.Text, _regEmail.Text, _regPass.Text, out var error)) { Ui.Warn(FindForm(), error); return; }
+        _regFeedback.Clear();
+        // Şifre tekrarı yalnızca ekranda var: önce burada kontrol edilir
+        if (_regPass.Text.Length > 0 && _regPass2.Text.Length == 0)
+        {
+            _regFeedback.Error("Kayıt tamamlanamadı", "Şifreni onaylamak için \"Şifre (tekrar)\" alanına bir kez daha yaz.", _regPass2);
+            return;
+        }
+        if (_regPass.Text != _regPass2.Text)
+        {
+            _regFeedback.Error("Şifreler eşleşmiyor", "\"Şifre\" ve \"Şifre (tekrar)\" alanlarına aynı şifreyi yaz.", _regPass2);
+            return;
+        }
+        if (!AppServices.Auth.Register(_regName.Text, _regEmail.Text, _regPass.Text, out var error))
+        {
+            switch (AppServices.Auth.LastErrorField)
+            {
+                case AuthField.EmailTaken:
+                    _regFeedback.Error("Bu e-posta zaten kayıtlı",
+                        $"{_regEmail.Text.Trim()} adresiyle daha önce hesap açılmış. Şifreni hatırlıyorsan giriş yapabilirsin.",
+                        _regEmail, "login", "Bu e-postayla giriş yap");
+                    break;
+                case AuthField.Name:
+                    _regFeedback.Error("Ad soyad eksik", error, _regName);
+                    break;
+                case AuthField.Email:
+                    _regFeedback.Error("E-posta adresini kontrol et", error, _regEmail);
+                    break;
+                case AuthField.Password:
+                    _regFeedback.Error("Şifre yeterince güçlü değil", error, _regPass);
+                    break;
+                default:
+                    _regFeedback.Error("Kayıt tamamlanamadı", error);
+                    break;
+            }
+            return;
+        }
         AppServices.Auth.Login(_regEmail.Text, _regPass.Text, out _);
         Ui.Info(FindForm(), $"Hoş geldin {AppServices.Auth.CurrentUser?.FullName}! Hesabın oluşturuldu.");
         _regName.Text = _regEmail.Text = "";

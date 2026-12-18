@@ -93,6 +93,9 @@ public interface IAuthService
 {
     User? CurrentUser { get; }
     bool IsLoggedIn { get; }
+
+    /// <summary>Son başarısız işlemde hatanın ait olduğu alan.</summary>
+    AuthField LastErrorField { get; }
     event EventHandler? SessionChanged;
 
     bool Register(string fullName, string email, string password, out string error);

@@ -7,17 +7,33 @@ using GeziRota.Services;
 
 namespace GeziRota.UI;
 
-/// <summary>Elle bilet arama ekranı.</summary>
+/// <summary>
+/// Bilet arama. Üstte Uçak / Otobüs / Tren düğmeleri: tıklanan türde arama yapılır.
+/// Uçakta "Tek yön" ya da "Gidiş - dönüş" seçilebilir; gidiş-dönüşte iki tarih girilir ve
+/// sonuçlar "Gidiş" ve "Dönüş" başlıkları altında listelenir.
+/// </summary>
 public class TicketSearchView : XtraUserControl
 {
+    private static readonly (string type, string label)[] Modes = [("Uçak", "✈   Uçak"), ("Otobüs", "🚌   Otobüs"), ("Tren", "🚆   Tren")];
+
     private readonly LookUpEdit _from = CityLookUp();
     private readonly LookUpEdit _to = CityLookUp();
-    private readonly DateEdit _date = new() { Width = Theme.Px(130) };
+    private readonly DateEdit _date = new() { Width = Theme.Px(135) };
+    private readonly DateEdit _returnDate = new() { Width = Theme.Px(135) };
     private readonly SpinEdit _people = new() { Width = Theme.Px(70) };
-    private readonly ComboBoxEdit _type = new() { Width = Theme.Px(105) };
+    private readonly SimpleButton _search;
+    private readonly Dictionary<string, SimpleButton> _modeButtons = new();
+    private readonly SimpleButton _oneWay;
+    private readonly SimpleButton _roundTrip;
+    private readonly FlowLayoutPanel _tripKind = new() { AutoSize = true, WrapContents = false, BackColor = Theme.Background, Margin = Padding.Empty };
+    private readonly LabelControl _dateCaption;
     private readonly GridControl _grid;
     private readonly GridView _view;
-    private string _emptyText = "Güzergâhı ve tarihi seçip \"Sefer Ara\"ya bas.";
+    private readonly DevExpress.XtraGrid.Columns.GridColumn _dirCol;
+    private string _mode = "Uçak";
+    private bool _isRoundTrip;
+    private bool _searched;
+    private string _emptyText = "Güzergâhı ve tarihi seçip \"Ara\"ya bas.";
     private readonly Action<string?> _setNotice;
 
     public TicketSearchView()
@@ -28,25 +44,59 @@ public class TicketSearchView : XtraUserControl
         _to.EditValue = AppServices.Cities.All.First(c => c.Name == "Antalya").Id;
         _date.DateTime = DateTime.Today.AddDays(7);
         _date.Properties.MinValue = DateTime.Today;
+        _returnDate.DateTime = DateTime.Today.AddDays(11);
+        _returnDate.Properties.MinValue = DateTime.Today;
+        // Gidiş tarihi dönüşü geçerse dönüş, gidişten 3 gün sonraya kayar
+        _date.EditValueChanged += (_, _) => { if (_returnDate.DateTime.Date < _date.DateTime.Date) _returnDate.DateTime = _date.DateTime.AddDays(3); };
         _people.Properties.MinValue = 1; _people.Properties.MaxValue = 9; _people.Properties.IsFloatValue = false; _people.Value = 1;
-        _type.Properties.Items.AddRange(new[] { "Tümü", "Uçak", "Otobüs", "Tren" });
-        _type.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
-        _type.SelectedIndex = 0;
 
         var swap = Ui.Button("⇄", (_, _) => (_from.EditValue, _to.EditValue) = (_to.EditValue, _from.EditValue));
         swap.Width = Theme.Px(44);
-        var search = Ui.Button("🔍  Sefer Ara", (_, _) => Search(), true);
-        search.Width = Theme.Px(140);
+        _search = Ui.Button("🔍  Ara", (_, _) => Search(), true);
+        _search.Width = Theme.Px(110);
 
-        var bar = SearchBar(("Nereden", _from), ("", swap), ("Nereye", _to), ("Tarih", _date), ("Yolcu", _people), ("Tür", _type), ("", search));
+        var bar = SearchBar(("Nereden", _from), ("", swap), ("Nereye", _to), ("Tarih", _date), ("Dönüş", _returnDate), ("Yolcu", _people), ("", _search));
+        _dateCaption = _date.Parent!.Controls.OfType<LabelControl>().First();
+
+        // ---- Tür düğmeleri (üstte) ve uçak için tek yön / gidiş-dönüş
+        var modeBar = new PanelControl { Dock = DockStyle.Top, Height = Theme.Px(62), BorderStyle = BorderStyles.NoBorder, Padding = Theme.Px(24, 0, 24, 10) };
+        Theme.Back(modeBar, Theme.Background);
+        var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = Theme.Background };
+        foreach (var (type, label) in Modes)
+        {
+            var b = new SimpleButton { Text = label, Size = new Size(Theme.Px(150), Theme.Px(46)), Margin = Theme.Px(0, 0, 10, 0), Cursor = Cursors.Hand };
+            b.Appearance.Font = new Font(Theme.FontName, 11.5f, FontStyle.Bold);
+            b.Appearance.Options.UseFont = true;
+            b.Click += (_, _) => SetMode(type);
+            _modeButtons[type] = b;
+            flow.Controls.Add(b);
+        }
+        var sep = new Panel { Width = Theme.Px(24), Height = 1, BackColor = Theme.Background, Margin = Padding.Empty };
+        flow.Controls.Add(sep);
+        _oneWay = KindButton("Tek yön", false);
+        _roundTrip = KindButton("Gidiş - dönüş", true);
+        _tripKind.Padding = Theme.Px(0, 5, 0, 0);
+        _tripKind.Controls.AddRange([_oneWay, _roundTrip]);
+        flow.Controls.Add(_tripKind);
+        modeBar.Controls.Add(flow);
 
         (_grid, _view) = Ui.CreateGrid();
-        Ui.Col(_view, nameof(Trip.Type), "Tür", 85);
-        Ui.Col(_view, nameof(Trip.Company), "Firma", 150).AppearanceCell.FontStyleDelta = FontStyle.Bold;
+        _dirCol = Ui.Col(_view, nameof(Trip.Direction), "Yön", 260);
+        _dirCol.Visible = false;
+        _dirCol.SortOrder = DevExpress.Data.ColumnSortOrder.Descending;   // "Gidiş" grubu "Dönüş"ün üstünde
+        _view.GroupFormat = "{1}";                                         // grup satırında yalnızca başlık
+        _view.OptionsView.ShowGroupedColumns = false;
+        _view.GroupRowHeight = Theme.Px(40);
+        _view.Appearance.GroupRow.Font = new Font(Theme.FontName, 11f, FontStyle.Bold);
+        _view.Appearance.GroupRow.ForeColor = Theme.PrimaryDark;
+        _view.Appearance.GroupRow.BackColor = Theme.PrimaryLight;
+        _view.Appearance.GroupRow.Options.UseFont = _view.Appearance.GroupRow.Options.UseForeColor = _view.Appearance.GroupRow.Options.UseBackColor = true;
+        Ui.Col(_view, nameof(Trip.Company), "Firma", 170).AppearanceCell.FontStyleDelta = FontStyle.Bold;
         Ui.Col(_view, nameof(Trip.Code), "Sefer", 80);
         Ui.Col(_view, nameof(Trip.FromCity), "Nereden", 110);
         Ui.Col(_view, nameof(Trip.ToCity), "Nereye", 110);
-        Ui.Col(_view, nameof(Trip.DepartTime), "Kalkış", 140, "dd.MM.yyyy HH:mm");
+        // Her grubun içinde seferler kalkış saatine göre sıralı
+        Ui.Col(_view, nameof(Trip.DepartTime), "Kalkış", 120, "dd.MM HH:mm").SortOrder = DevExpress.Data.ColumnSortOrder.Ascending;
         Ui.Col(_view, nameof(Trip.ArriveTime), "Varış", 120, "dd.MM HH:mm");
         Ui.Col(_view, nameof(Trip.Duration), "Süre", 100);
         Ui.Col(_view, nameof(Trip.FreeSeats), "Boş koltuk", 80);
@@ -63,21 +113,96 @@ public class TicketSearchView : XtraUserControl
         Controls.Add(Ui.Card(_grid));
         Controls.Add(noticeHost);
         Controls.Add(bar);
-        Controls.Add(Ui.Header("🎫 Bilet Ara", "Uçak, otobüs ve tren seferlerini karşılaştır, en uygununu seç."));
+        Controls.Add(modeBar);
+        Controls.Add(Ui.Header("🎫 Bilet Ara", "Önce ulaşım türünü seç: uçak, otobüs ya da tren. Uçakta tek yön ya da gidiş-dönüş arayabilirsin."));
+        SetMode("Uçak");
         CheckoutForm.Purchased += (_, _) => { if (!IsDisposed && _grid.DataSource != null) Search(); };
+    }
+
+    private SimpleButton KindButton(string text, bool roundTrip)
+    {
+        var b = new SimpleButton { Text = text, Size = new Size(Theme.Px(roundTrip ? 140 : 100), Theme.Px(36)), Margin = Theme.Px(0, 0, 6, 0), Cursor = Cursors.Hand };
+        b.Click += (_, _) => { _isRoundTrip = roundTrip; UpdateModeUi(); if (_searched) Search(); };
+        return b;
+    }
+
+    /// <summary>Seçili düğme dolu turkuaz, diğerleri beyaz.</summary>
+    private static void PaintButton(SimpleButton b, bool selected, Color fill, Color text)
+    {
+        b.Appearance.BackColor = selected ? fill : Theme.Surface;
+        b.Appearance.ForeColor = selected ? text : Theme.Text;
+        b.Appearance.FontStyleDelta = selected ? FontStyle.Bold : FontStyle.Regular;
+        b.Appearance.Options.UseBackColor = b.Appearance.Options.UseForeColor = true;
+        b.AppearanceHovered.BackColor = selected ? fill : Theme.PrimaryLight;
+        b.AppearanceHovered.ForeColor = selected ? text : Theme.PrimaryDark;
+        b.AppearanceHovered.Options.UseBackColor = b.AppearanceHovered.Options.UseForeColor = true;
+    }
+
+    private void SetMode(string type)
+    {
+        _mode = type;
+        if (type != "Uçak") _isRoundTrip = false;
+        UpdateModeUi();
+        _grid.DataSource = null;
+        _emptyText = $"{type} seferi aramak için güzergâhı ve tarihi seçip \"Ara\"ya bas.";
+        if (_searched) Search();   // daha önce arandıysa yeni türde hemen ara
+    }
+
+    /// <summary>Düğme renkleri, tarih alanları ve arama düğmesinin yazısı seçime göre güncellenir.</summary>
+    private void UpdateModeUi()
+    {
+        foreach (var (type, b) in _modeButtons) PaintButton(b, type == _mode, Theme.Primary, Color.White);
+        var flight = _mode == "Uçak";
+        _tripKind.Visible = flight;
+        PaintButton(_oneWay, !_isRoundTrip, Theme.PrimaryLight, Theme.PrimaryDark);
+        PaintButton(_roundTrip, _isRoundTrip, Theme.PrimaryLight, Theme.PrimaryDark);
+        _returnDate.Parent!.Visible = flight && _isRoundTrip;
+        _dateCaption.Text = flight && _isRoundTrip ? "Gidiş" : "Tarih";
+        _search.ToolTip = _mode switch { "Uçak" => "Uçuş ara", "Otobüs" => "Otobüs seferi ara", _ => "Tren seferi ara" };
+        _setNotice(flight ? Ui.FlightNotice(null) : null);   // uçuş verisi notu yalnızca uçakta
     }
 
     private void Search()
     {
-        var from = Convert.ToInt32(_from.EditValue ?? 0);
-        var to = Convert.ToInt32(_to.EditValue ?? 0);
-        if (from == 0 || to == 0 || from == to) { Ui.Warn(FindForm(), "Farklı iki şehir seç."); return; }
-        _emptyText = "Bu güzergâh ve tarih için sefer bulunamadı.\n(Yurt dışı şehirlere yalnızca uçak var; yakın şehirler arasında uçak yok.)";
+        var from = AppServices.Cities.GetById(Convert.ToInt32(_from.EditValue ?? 0));
+        var to = AppServices.Cities.GetById(Convert.ToInt32(_to.EditValue ?? 0));
+        if (from == null || to == null || from.Id == to.Id) { Ui.Warn(FindForm(), "Farklı iki şehir seç."); return; }
+        var roundTrip = _mode == "Uçak" && _isRoundTrip;
+        if (roundTrip && _returnDate.DateTime.Date < _date.DateTime.Date) { Ui.Warn(FindForm(), "Dönüş tarihi gidiş tarihinden önce olamaz."); return; }
+
+        _searched = true;
+        _emptyText = NoTripText(from, to);
         Cursor = Cursors.WaitCursor;
-        try { _grid.DataSource = AppServices.Trips.Search(from, to, _date.DateTime, _type.Text); }
+        try
+        {
+            var list = AppServices.Trips.Search(from.Id, to.Id, _date.DateTime, _mode);
+            var notice = AppServices.Trips.LastNotice;
+            var icon = _mode switch { "Uçak" => "✈", "Otobüs" => "🚌", _ => "🚆" };
+            list.ForEach(t => t.Direction = $"{icon}  Gidiş  ·  {from.Name} → {to.Name}  ·  {_date.DateTime:dd MMMM yyyy dddd}");
+            if (roundTrip)
+            {
+                var back = AppServices.Trips.Search(to.Id, from.Id, _returnDate.DateTime, _mode);
+                notice ??= AppServices.Trips.LastNotice;
+                back.ForEach(t => t.Direction = $"{icon}  Dönüş  ·  {to.Name} → {from.Name}  ·  {_returnDate.DateTime:dd MMMM yyyy dddd}");
+                list.AddRange(back);
+            }
+            // Gidiş-dönüşte sonuçlar iki başlık altında gruplanır
+            _dirCol.GroupIndex = roundTrip ? 0 : -1;
+            _grid.DataSource = list;
+            if (roundTrip) _view.ExpandAllGroups();
+            if (_mode == "Uçak") _setNotice(Ui.FlightNotice(notice));
+        }
         finally { Cursor = Cursors.Default; }
-        _setNotice(Ui.FlightNotice(AppServices.Trips.LastNotice));
     }
+
+    /// <summary>Sefer çıkmadığında nedenini türe göre açıklar.</summary>
+    private string NoTripText(City from, City to) => _mode switch
+    {
+        "Uçak" => $"{from.Name} → {to.Name} için bu tarihte uçuş bulunamadı.\nUçak, havalimanı olan ve aralarında 250 km'den fazla mesafe bulunan şehirler arasında var.",
+        "Otobüs" => $"{from.Name} → {to.Name} için otobüs seferi yok.\nOtobüs yalnızca yurt içinde, 1.600 km'den kısa güzergâhlarda var. Yurt dışı için uçağı dene.",
+        _ => $"{from.Name} → {to.Name} için tren seferi yok.\nTren istasyonu olan şehirler: " +
+             string.Join(", ", AppServices.Cities.All.Where(c => c.HasTrain).Select(c => c.Name)) + "."
+    };
 
     internal static LookUpEdit CityLookUp()
     {

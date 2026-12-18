@@ -32,6 +32,10 @@ public static class Ui
         view.RowHeight = Theme.Px(38);
         view.ColumnPanelRowHeight = Theme.Px(36);
         view.OptionsView.ShowVerticalLines = DefaultBoolean.False;
+        // Uzun metin tek satırda kalsın, sığmazsa "…" ile kısaltılsın (iki satıra bölünüp kaybolmasın)
+        view.Appearance.Row.TextOptions.WordWrap = WordWrap.NoWrap;
+        view.Appearance.Row.TextOptions.Trimming = Trimming.EllipsisCharacter;
+        view.Appearance.Row.Options.UseTextOptions = true;
         view.Appearance.HeaderPanel.FontStyleDelta = FontStyle.Bold;
         view.Appearance.HeaderPanel.ForeColor = Theme.Muted;
         view.Appearance.HeaderPanel.Options.UseForeColor = true;
