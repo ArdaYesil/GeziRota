@@ -49,6 +49,7 @@ düşer ve üstte sarı bir uyarı gösterir; uygulama çalışmaya devam eder. 
 | Otel Ara | Şehir ve tarihe göre otel arama, rezervasyon |
 | AI Asistan | DevExpress **AIChatControl** + Claude ile sohbet |
 | Admin Paneli | Yalnızca **admin yetkisi** olanlara görünür: seferleri filtreleme, **fiyat güncelleme**, **sefer iptali** (o seferin biletleri de iptal olur), tüm rezervasyonlar, kullanıcılara yetki verme / kaldırma, Excel / PDF |
+| Ödeme | "Satın Al" deyince açılan sayfa (giriş gerekir): adımlar (Sepet → Ödeme → Onay), sipariş özeti, kart / havale seçimi, yazdıkça dolan kart önizlemesi, kart numarası (Luhn), son kullanma, CVV ve taksit kontrolü; onayda rezervasyon kodu. **Demo ödeme:** gerçek ödeme alınmaz, kart bilgisi saklanmaz |
 | Giriş Yap / Kayıt Ol | Misafirin menüsünde görünür; ana pencerede tam ekran sayfa olarak açılır |
 | Hesabım | Profil kartı, gezi özeti (yaklaşan sefer, rezervasyon, plan, toplam harcama), sıradaki sefer; ad soyad / e-posta güncelleme ve şifre değiştirme aynı sayfada (giriş gerekir) |
 | Seferlerim | Alınan uçak / otobüs / tren biletleri kart olarak: yaklaşan (kaç gün kaldığıyla), geçmiş ve iptal edilenler; yaklaşan seferi iptal etme (giriş gerekir) |

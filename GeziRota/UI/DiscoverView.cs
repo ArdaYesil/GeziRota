@@ -169,7 +169,7 @@ public class DiscoverView : XtraUserControl
         Ui.Col(_tripView, nameof(Trip.Price), "Kişi başı", 85, Ui.Money).AppearanceCell.FontStyleDelta = FontStyle.Bold;
         Ui.SourceCol(_tripView);
         Ui.AddActionColumn<Trip>(_tripGrid, _tripView, "Satın Al", t =>
-            CheckoutForm.Buy(FindForm(), new CartItem { Trip = t, People = _lastRequest?.People ?? 1 }));
+            CheckoutView.Buy(FindForm(), new CartItem { Trip = t, People = _lastRequest?.People ?? 1 }));
         Ui.EmptyText(_tripView, "Önce bir öneri al; seçilen yerin gidiş ve dönüş seferleri burada listelenir.");
         _tabTrips.Controls.Add(_tripGrid);
 
@@ -184,7 +184,7 @@ public class DiscoverView : XtraUserControl
         Ui.AddActionColumn<Hotel>(_hotelGrid, _hotelView, "Rezerve Et", h =>
         {
             if (_lastRequest == null) return;
-            CheckoutForm.Buy(FindForm(), new CartItem { Hotel = h, CheckIn = _lastRequest.Start, CheckOut = _lastRequest.End, People = _lastRequest.People });
+            CheckoutView.Buy(FindForm(), new CartItem { Hotel = h, CheckIn = _lastRequest.Start, CheckOut = _lastRequest.End, People = _lastRequest.People });
         });
         Ui.EmptyText(_hotelView, "Önce bir öneri al; seçilen yerdeki oteller burada listelenir.");
         _tabHotels.Controls.Add(_hotelGrid);
@@ -204,7 +204,7 @@ public class DiscoverView : XtraUserControl
         Controls.Add(right);
         Controls.Add(left);
 
-        CheckoutForm.Purchased += (_, _) => { if (_current != null && !IsDisposed) ShowDetail(_current); };
+        CheckoutView.Purchased += (_, _) => { if (_current != null && !IsDisposed) ShowDetail(_current); };
     }
 
     // ---------- Form yerleşimi
@@ -485,7 +485,7 @@ public class DiscoverView : XtraUserControl
         if (b != null) items.Add(new CartItem { Trip = b, People = _lastRequest.People });
         if (h != null) items.Add(new CartItem { Hotel = h, CheckIn = _lastRequest.Start, CheckOut = _lastRequest.End, People = _lastRequest.People });
         if (items.Count == 0) { Ui.Warn(FindForm(), "Bu öneri için satın alınabilir bilet ya da otel yok."); return; }
-        CheckoutForm.Buy(FindForm(), items.ToArray());
+        CheckoutView.Buy(FindForm(), items.ToArray());
     }
 
     private void SavePlan()

@@ -51,8 +51,8 @@ public abstract class AccountViewBase : XtraUserControl
         Controls.Add(Ui.Header(title, subtitle));
 
         AppServices.Auth.SessionChanged += OnSession;
-        CheckoutForm.Purchased += OnSession;
-        Disposed += (_, _) => { AppServices.Auth.SessionChanged -= OnSession; CheckoutForm.Purchased -= OnSession; };
+        CheckoutView.Purchased += OnSession;
+        Disposed += (_, _) => { AppServices.Auth.SessionChanged -= OnSession; CheckoutView.Purchased -= OnSession; };
         Load += (_, _) => RefreshView();
     }
 

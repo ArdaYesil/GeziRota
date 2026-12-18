@@ -21,7 +21,7 @@ public class MainForm : XtraForm
     private AccordionControlElement? _adminGroup;
 
     /// <summary>Yalnızca giriş yapmış kullanıcıya açık sayfalar.</summary>
-    private static readonly string[] AccountKeys = ["account", "mytrips", "bookings", "plans", "admin"];
+    private static readonly string[] AccountKeys = ["account", "mytrips", "bookings", "plans", "admin", "checkout"];
     private string? _currentKey;
     private const string LoginKey = "login";
     private string _returnKey = "discover";
@@ -196,6 +196,24 @@ public class MainForm : XtraForm
                 AppServices.Auth.Logout();
         }
         else ShowLogin(null, null, afterKey: "account");
+    }
+
+    private const string CheckoutKey = "checkout";
+    private string _checkoutReturnKey = "discover";
+
+    /// <summary>Ödeme sayfasını sepetteki ürünlerle açar (giriş kontrolü CheckoutView.Buy'da yapılır).</summary>
+    public void ShowCheckout(List<Models.CartItem> items)
+    {
+        if (_currentKey != CheckoutKey && _currentKey != LoginKey) _checkoutReturnKey = _currentKey ?? "discover";
+        if (!_factories.ContainsKey(CheckoutKey))
+            _factories[CheckoutKey] = () =>
+            {
+                var v = new CheckoutView();
+                v.NavigateRequested += key => Show(key == "back" ? _checkoutReturnKey : key);
+                return v;
+            };
+        Show(CheckoutKey);
+        ((CheckoutView)_views[CheckoutKey]).Start(items);
     }
 
     /// <summary>Başka bir ekrandan (ör. Seferlerim'deki "Bilet Ara") sayfa açmak için.</summary>

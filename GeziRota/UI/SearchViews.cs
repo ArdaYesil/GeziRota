@@ -103,7 +103,7 @@ public class TicketSearchView : XtraUserControl
         Ui.Col(_view, nameof(Trip.Price), "Kişi başı", 90, Ui.Money).AppearanceCell.FontStyleDelta = FontStyle.Bold;
         Ui.SourceCol(_view);
         Ui.AddActionColumn<Trip>(_grid, _view, "Satın Al", t =>
-            CheckoutForm.Buy(FindForm(), new CartItem { Trip = t, People = (int)_people.Value }));
+            CheckoutView.Buy(FindForm(), new CartItem { Trip = t, People = (int)_people.Value }));
         Ui.EmptyText(_view, () => _emptyText);
 
         var (noticeHost, setNotice) = Ui.NoticeBar();
@@ -116,7 +116,7 @@ public class TicketSearchView : XtraUserControl
         Controls.Add(modeBar);
         Controls.Add(Ui.Header("🎫 Bilet Ara", "Önce ulaşım türünü seç: uçak, otobüs ya da tren. Uçakta tek yön ya da gidiş-dönüş arayabilirsin."));
         SetMode("Uçak");
-        CheckoutForm.Purchased += (_, _) => { if (!IsDisposed && _grid.DataSource != null) Search(); };
+        CheckoutView.Purchased += (_, _) => { if (!IsDisposed && _grid.DataSource != null) Search(); };
     }
 
     private SimpleButton KindButton(string text, bool roundTrip)
@@ -281,7 +281,7 @@ public class HotelSearchView : XtraUserControl
         Ui.Col(_view, nameof(Hotel.Nights), "Gece", 50);
         Ui.Col(_view, nameof(Hotel.TotalPrice), "Toplam", 100, Ui.Money).AppearanceCell.FontStyleDelta = FontStyle.Bold;
         Ui.AddActionColumn<Hotel>(_grid, _view, "Rezerve Et", h =>
-            CheckoutForm.Buy(FindForm(), new CartItem { Hotel = h, CheckIn = _in.DateTime.Date, CheckOut = _out.DateTime.Date, People = (int)_people.Value }));
+            CheckoutView.Buy(FindForm(), new CartItem { Hotel = h, CheckIn = _in.DateTime.Date, CheckOut = _out.DateTime.Date, People = (int)_people.Value }));
         Ui.EmptyText(_view, "Şehri ve tarihleri seçip \"Otel Ara\"ya bas.");
 
         Controls.Add(Ui.Card(_grid));

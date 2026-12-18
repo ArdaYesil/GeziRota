@@ -17,6 +17,7 @@ public static class AppServices
     public static IAuthService Auth { get; private set; } = null!;
     public static IPackageService Packages { get; private set; } = null!;
     public static IAdminService Admin { get; private set; } = null!;
+    public static IPaymentService Payments { get; private set; } = null!;
     public static RecommendationEngine Recommender { get; private set; } = null!;
 
     /// <summary>Veritabanını hazırlar ve servisleri oluşturur. Uygulama başında bir kez çağrılır.</summary>
@@ -37,6 +38,8 @@ public static class AppServices
         Packages = new PackageService();
         // Admin işlemleri: yetki kontrolü servis içinde yapılır
         Admin = new AdminService(Auth, Trips, Bookings, users);
+        // Demo ödeme: kart doğrulanır, gerçek ödeme alınmaz, kart bilgisi saklanmaz
+        Payments = new DemoPaymentService();
 
         // Önce Claude denenir, olmazsa çevrimdışı motor devreye girer
         Recommender = new RecommendationEngine(

@@ -180,8 +180,10 @@ public class CartItem
         ? Trip.Price * People
         : (Hotel!.PricePerNight * Math.Max(1, (CheckOut - CheckIn).Days) * RoomCount);
     public int RoomCount => Math.Max(1, (People + 1) / 2);
+    /// <summary>Gidiş mi dönüş mü (Bilet Ara'daki uzun yön başlığından da anlaşılır).</summary>
+    public string Leg => Trip?.Direction.Contains("Dönüş") == true ? "Dönüş" : "Gidiş";
     public string Title => Trip != null
-        ? $"{Trip.Icon} {Trip.Direction}: {Trip.Company} {Trip.Code}"
+        ? $"{Trip.Icon} {Leg}: {Trip.Company} {Trip.Code}"
         : $"🏨 {Hotel!.Name} {Hotel.StarText}";
     public string Detail => Trip != null
         ? $"{Trip.FromCity} → {Trip.ToCity}, {Trip.DepartTime:dd.MM.yyyy HH:mm}, {People} yolcu"
