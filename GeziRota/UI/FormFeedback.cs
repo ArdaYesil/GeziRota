@@ -1,4 +1,4 @@
-using DevExpress.XtraEditors;
+﻿using DevExpress.XtraEditors;
 using DevExpress.XtraLayout;
 using DevExpress.XtraLayout.Utils;
 using GeziRota.Services;
@@ -6,17 +6,14 @@ using GeziRota.Services;
 namespace GeziRota.UI;
 
 /// <summary>
-/// Formun içinde gösterilen uyarı / bilgi kutusu. Açılır pencere yerine formun üstünde
-/// renkli bir kutu çıkar, hatalı alan kırmızı çerçeve ve simgeyle işaretlenir.
-/// Kullanıcı o alana yazmaya başlayınca işaret kendiliğinden kalkar.
+/// Formun içinde gösterilen uyarı / bilgi kutusu. Açılır pencere yerine formun düğmesinin üstünde
+/// renkli bir kutu çıkar; alanların yanına işaret konmaz.
+/// Kullanıcı formdaki bir alana yazmaya başlayınca kutu kendiliğinden kalkar.
 /// </summary>
 public sealed class FormFeedback
 {
     private readonly LabelControl _box = new() { AllowHtmlString = true, AutoSizeMode = LabelAutoSizeMode.Vertical };
     private LayoutControlItem? _item;
-    private readonly List<BaseEdit> _marked = new();
-    // Alan işaretleri: alandan çıkınca silinmesin diye editörün kendi ErrorText'i yerine ayrı sağlayıcı
-    private readonly DevExpress.XtraEditors.DXErrorProvider.DXErrorProvider _errors = new();
     private Color _stripe = Theme.Danger;
 
     public FormFeedback()
@@ -35,7 +32,7 @@ public sealed class FormFeedback
     /// <summary>Kutudaki bağlantıya (&lt;href=...&gt;) tıklanınca; değer bağlantının adı.</summary>
     public event Action<string>? LinkClicked;
 
-    /// <summary>Kutuyu bir LayoutControl'ün en üstüne ekler (form alanlarından önce çağrılmalı).</summary>
+    /// <summary>Kutuyu forma ekler; düğmenin üstünde dursun diye alanlardan sonra, düğmeden önce çağrılır.</summary>
     public void Attach(LayoutControl lc)
     {
         _item = lc.Root.AddItem("", _box);
@@ -43,45 +40,30 @@ public sealed class FormFeedback
         _item.Visibility = LayoutVisibility.Never;
     }
 
-    /// <summary>Alanlara yazılınca o alanın hata işareti ve kutu temizlensin.</summary>
+    /// <summary>Bu alanlardan birine yazılınca kutu kalksın.</summary>
     public void Watch(params BaseEdit[] editors)
     {
         foreach (var ed in editors)
-            ed.EditValueChanged += (_, _) =>
-            {
-                if (!_marked.Remove(ed)) return;
-                _errors.SetError(ed, "");
-                if (_marked.Count == 0) Hide();
-            };
+            ed.EditValueChanged += (_, _) => Clear();
     }
 
-    public void Error(string title, string message, BaseEdit? field = null, string? linkName = null, string? linkText = null)
+    public void Error(string title, string message, string? linkName = null, string? linkText = null)
     {
-        Clear();
         _stripe = Theme.Danger;
         Show($"<b>⚠  {Esc(title)}</b><br>{Esc(message)}" + (linkName != null ? $"<br><href={linkName}><b>{Esc(linkText!)} →</b></href>" : ""),
             Color.FromArgb(253, 236, 236), Color.FromArgb(140, 28, 28));
-        if (field != null)
-        {
-            _errors.SetError(field, message, DevExpress.XtraEditors.DXErrorProvider.ErrorType.Critical);
-            _marked.Add(field);
-            field.Focus();
-            if (field is TextEdit te) te.SelectAll();
-        }
     }
 
     public void Success(string title, string message)
     {
-        Clear();
         _stripe = Theme.Success;
         Show($"<b>✔  {Esc(title)}</b><br>{Esc(message)}", Color.FromArgb(230, 246, 236), Color.FromArgb(18, 98, 48));
     }
 
     public void Clear()
     {
-        foreach (var f in _marked) _errors.SetError(f, "");
-        _marked.Clear();
-        Hide();
+        // Kutu zaten gizliyse yerleşimi boşuna yeniden hesaplatma
+        if (_item != null && _item.Visibility != LayoutVisibility.Never) _item.Visibility = LayoutVisibility.Never;
     }
 
     private void Show(string html, Color back, Color fore)
@@ -91,11 +73,6 @@ public sealed class FormFeedback
         _box.Appearance.ForeColor = fore;
         if (_item != null) _item.Visibility = LayoutVisibility.Always;
         _box.Invalidate();
-    }
-
-    private void Hide()
-    {
-        if (_item != null) _item.Visibility = LayoutVisibility.Never;
     }
 
     private static string Esc(string s) => s.Replace("<", "&lt;").Replace(">", "&gt;");

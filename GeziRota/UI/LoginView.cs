@@ -72,13 +72,6 @@ public class LoginView : XtraUserControl
             _loginFeedback.Clear();
             BeginInvoke(() => _loginPass.Focus());
         };
-        _loginFeedback.LinkClicked += link =>
-        {
-            if (link != "register") return;
-            _regEmail.Text = _loginEmail.Text;
-            _tabs.SelectedTabPageIndex = 1;
-            BeginInvoke(() => _regName.Focus());
-        };
         _regPass2.Properties.NullValuePrompt = "Şifreni tekrar yaz";
         _regName.Properties.NullValuePrompt = "Adın ve soyadın";
 
@@ -216,12 +209,12 @@ public class LoginView : XtraUserControl
     {
         var lc = new LayoutControl { Dock = DockStyle.Fill };
         lc.Root.GroupBordersVisible = false;
-        feedback.Attach(lc);   // hata kutusu alanların üstünde
         foreach (var (caption, editor) in fields)
         {
             var item = lc.Root.AddItem(caption, editor);
             item.TextLocation = DevExpress.Utils.Locations.Top;
         }
+        feedback.Attach(lc);   // uyarı kutusu düğmenin hemen üstünde
         var bi = lc.Root.AddItem("", button);
         bi.TextVisible = false;
         bi.SizeConstraintsType = SizeConstraintsType.Custom;
@@ -239,21 +232,8 @@ public class LoginView : XtraUserControl
             LoggedIn?.Invoke(this, EventArgs.Empty);
             return;
         }
-        switch (AppServices.Auth.LastErrorField)
-        {
-            case AuthField.Email when _loginEmail.Text.Trim() != "":
-                _loginFeedback.Error("Hesap bulunamadı", error, _loginEmail, "register", "Bu e-postayla hesap oluştur");
-                break;
-            case AuthField.Email:
-                _loginFeedback.Error("Giriş yapılamadı", error, _loginEmail);
-                break;
-            case AuthField.Password:
-                _loginFeedback.Error("Giriş yapılamadı", error, _loginPass);
-                break;
-            default:
-                _loginFeedback.Error("Giriş yapılamadı", error);
-                break;
-        }
+        // Hangi bilginin yanlış olduğu bilerek söylenmez
+        _loginFeedback.Error("Giriş yapılamadı", error);
     }
 
     private void DoRegister()
@@ -262,12 +242,12 @@ public class LoginView : XtraUserControl
         // Şifre tekrarı yalnızca ekranda var: önce burada kontrol edilir
         if (_regPass.Text.Length > 0 && _regPass2.Text.Length == 0)
         {
-            _regFeedback.Error("Kayıt tamamlanamadı", "Şifreni onaylamak için \"Şifre (tekrar)\" alanına bir kez daha yaz.", _regPass2);
+            _regFeedback.Error("Kayıt tamamlanamadı", "Şifreni onaylamak için \"Şifre (tekrar)\" alanına bir kez daha yaz.");
             return;
         }
         if (_regPass.Text != _regPass2.Text)
         {
-            _regFeedback.Error("Şifreler eşleşmiyor", "\"Şifre\" ve \"Şifre (tekrar)\" alanlarına aynı şifreyi yaz.", _regPass2);
+            _regFeedback.Error("Şifreler eşleşmiyor", "\"Şifre\" ve \"Şifre (tekrar)\" alanlarına aynı şifreyi yaz.");
             return;
         }
         if (!AppServices.Auth.Register(_regName.Text, _regEmail.Text, _regPass.Text, out var error))
@@ -277,16 +257,16 @@ public class LoginView : XtraUserControl
                 case AuthField.EmailTaken:
                     _regFeedback.Error("Bu e-posta zaten kayıtlı",
                         $"{_regEmail.Text.Trim()} adresiyle daha önce hesap açılmış. Şifreni hatırlıyorsan giriş yapabilirsin.",
-                        _regEmail, "login", "Bu e-postayla giriş yap");
+                        "login", "Bu e-postayla giriş yap");
                     break;
                 case AuthField.Name:
-                    _regFeedback.Error("Ad soyad eksik", error, _regName);
+                    _regFeedback.Error("Ad soyad eksik", error);
                     break;
                 case AuthField.Email:
-                    _regFeedback.Error("E-posta adresini kontrol et", error, _regEmail);
+                    _regFeedback.Error("E-posta adresini kontrol et", error);
                     break;
                 case AuthField.Password:
-                    _regFeedback.Error("Şifre yeterince güçlü değil", error, _regPass);
+                    _regFeedback.Error("Şifre yeterince güçlü değil", error);
                     break;
                 default:
                     _regFeedback.Error("Kayıt tamamlanamadı", error);

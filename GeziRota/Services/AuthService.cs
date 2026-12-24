@@ -57,13 +57,12 @@ public sealed class AuthService(IUserRepository users) : IAuthService
     {
         error = "";
         LastErrorField = AuthField.None;
-        if (string.IsNullOrWhiteSpace(email)) return Fail(AuthField.Email, "E-posta adresini yaz.", out error);
-        if (password.Length == 0) return Fail(AuthField.Password, "Şifreni yaz.", out error);
+        if (string.IsNullOrWhiteSpace(email) || password.Length == 0)
+            return Fail(AuthField.None, "E-posta adresini ve şifreni yaz.", out error);
         var found = users.FindByEmail(email);
-        if (found == null)
-            return Fail(AuthField.Email, "Bu e-posta adresiyle kayıtlı bir hesap bulunamadı. Hesabın yoksa \"Kayıt Ol\" sekmesinden oluşturabilirsin.", out error);
-        if (!found.Value.password.Verify(password))
-            return Fail(AuthField.Password, "Şifre hatalı. Büyük / küçük harfe dikkat ederek tekrar dene.", out error);
+        // Hesabın var olup olmadığı belli olmasın diye iki durumda da aynı mesaj verilir
+        if (found == null || !found.Value.password.Verify(password))
+            return Fail(AuthField.None, "E-posta veya şifre hatalı.", out error);
         CurrentUser = found.Value.user;
         SessionChanged?.Invoke(this, EventArgs.Empty);
         return true;

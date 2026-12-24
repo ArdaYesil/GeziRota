@@ -65,7 +65,6 @@ public class AccountView : AccountViewBase
     {
         var lc = new LayoutControl { Dock = DockStyle.Fill };
         lc.Root.GroupBordersVisible = false;
-        feedback.Attach(lc);   // uyarı / başarı kutusu alanların üstünde
         LayoutControlItem? last = null;
         foreach (var (caption, editor) in fields)
         {
@@ -73,6 +72,7 @@ public class AccountView : AccountViewBase
             last.TextLocation = DevExpress.Utils.Locations.Top;
         }
         if (hint != null && last != null) hint.AddBelow(lc, last);
+        feedback.Attach(lc);   // uyarı / başarı kutusu düğmenin hemen üstünde
         var bi = lc.Root.AddItem("", button);
         bi.TextVisible = false;
         bi.SizeConstraintsType = SizeConstraintsType.Custom;
@@ -107,6 +107,9 @@ public class AccountView : AccountViewBase
         _name.Text = user.FullName;
         _email.Text = user.Email;
         _current.Text = _new.Text = _new2.Text = "";
+        // Sayfa her açıldığında ve her girişte önceki işlemin mesajı kalksın
+        _profileFeedback.Clear();
+        _passFeedback.Clear();
 
         var bookings = AppServices.Bookings.GetByUser(userId);
         var plans = AppServices.Plans.GetByUser(userId);
@@ -163,10 +166,10 @@ public class AccountView : AccountViewBase
         }
         switch (AppServices.Auth.LastErrorField)
         {
-            case AuthField.Name: _profileFeedback.Error("Ad soyad eksik", error, _name); break;
+            case AuthField.Name: _profileFeedback.Error("Ad soyad eksik", error); break;
             case AuthField.EmailTaken:
-                _profileFeedback.Error("Bu e-posta başka bir hesapta", "Bu adres başka bir kullanıcıya ait. Farklı bir e-posta yaz.", _email); break;
-            case AuthField.Email: _profileFeedback.Error("E-posta adresini kontrol et", error, _email); break;
+                _profileFeedback.Error("Bu e-posta başka bir hesapta", "Bu adres başka bir kullanıcıya ait. Farklı bir e-posta yaz."); break;
+            case AuthField.Email: _profileFeedback.Error("E-posta adresini kontrol et", error); break;
             default: _profileFeedback.Error("Kaydedilemedi", error); break;
         }
     }
@@ -174,18 +177,18 @@ public class AccountView : AccountViewBase
     private void ChangePassword()
     {
         _passFeedback.Clear();
-        if (_current.Text.Length == 0) { _passFeedback.Error("Şifre değiştirilemedi", "Önce mevcut şifreni yaz.", _current); return; }
+        if (_current.Text.Length == 0) { _passFeedback.Error("Şifre değiştirilemedi", "Önce mevcut şifreni yaz."); return; }
         if (_new.Text != _new2.Text)
         {
-            _passFeedback.Error("Şifreler eşleşmiyor", "\"Yeni şifre\" ve \"Yeni şifre (tekrar)\" alanlarına aynı şifreyi yaz.", _new2);
+            _passFeedback.Error("Şifreler eşleşmiyor", "\"Yeni şifre\" ve \"Yeni şifre (tekrar)\" alanlarına aynı şifreyi yaz.");
             return;
         }
         if (!AppServices.Auth.ChangePassword(_current.Text, _new.Text, out var error))
         {
             switch (AppServices.Auth.LastErrorField)
             {
-                case AuthField.CurrentPassword: _passFeedback.Error("Mevcut şifre yanlış", error, _current); break;
-                case AuthField.Password: _passFeedback.Error("Yeni şifre uygun değil", error, _new); break;
+                case AuthField.CurrentPassword: _passFeedback.Error("Mevcut şifre yanlış", error); break;
+                case AuthField.Password: _passFeedback.Error("Yeni şifre uygun değil", error); break;
                 default: _passFeedback.Error("Şifre değiştirilemedi", error); break;
             }
             return;

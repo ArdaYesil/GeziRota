@@ -113,7 +113,6 @@ public class CheckoutView : XtraUserControl
         _pay.Appearance.Options.UseFont = true;
 
         _cardForm.Root.GroupBordersVisible = false;
-        _feedback.Attach(_cardForm);
         // Satır 1: isim | kart numarası   Satır 2: son kullanma | CVV | taksit
         var holderItem = _cardForm.Root.AddItem("Kart üzerindeki isim", _holder);
         holderItem.TextLocation = DevExpress.Utils.Locations.Top;
@@ -126,6 +125,7 @@ public class CheckoutView : XtraUserControl
         var instItem = new LayoutControlItem(_cardForm, _installments) { Text = "Taksit", TextLocation = DevExpress.Utils.Locations.Top };
         instItem.Move(cvvItem, DevExpress.XtraLayout.Utils.InsertType.Right);
         _cardForm.Root.AddItem("", _accept).TextVisible = false;
+        _feedback.Attach(_cardForm);   // uyarı kutusu Öde düğmesinin hemen üstünde
         var payItem = _cardForm.Root.AddItem("", _pay);
         payItem.TextVisible = false;
         payItem.SizeConstraintsType = SizeConstraintsType.Custom;
@@ -339,12 +339,7 @@ public class CheckoutView : XtraUserControl
             payment = AppServices.Payments.Pay(new CardInfo(_holder.Text, _number.Text, _expiry.Text, _cvv.Text), Total);
             if (!payment.Success)
             {
-                BaseEdit? field = payment.Field switch
-                {
-                    PaymentField.Holder => _holder, PaymentField.Number => _number,
-                    PaymentField.Expiry => _expiry, PaymentField.Cvv => _cvv, _ => null
-                };
-                _feedback.Error("Ödeme bilgilerini kontrol et", payment.Error!, field);
+                _feedback.Error("Ödeme bilgilerini kontrol et", payment.Error!);
                 return;
             }
         }
