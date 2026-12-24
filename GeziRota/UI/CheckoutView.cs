@@ -35,6 +35,16 @@ public class CheckoutView : XtraUserControl
     private decimal Total => _items.Sum(i => i.Total);
     private bool _byCard = true;
 
+    // Kart numarasının tamamı yalnızca bellekte durur; ekranda ilk 4 ve son 4 hane görünür
+    private string _cardDigits = "";
+    private string _expiryText = "";
+    private bool _syncing;
+
+    private List<InstallmentPlan> _plans = InstallmentPlan.For(0);
+    /// <summary>Seçili taksit; havalede taksit yoktur.</summary>
+    private InstallmentPlan Plan => _byCard && _installments.SelectedIndex > 0 ? _plans[_installments.SelectedIndex] : _plans[0];
+    private static string Money(decimal v) => v == Math.Truncate(v) ? $"{v:#,##0} ₺" : $"{v:#,##0.00} ₺";
+
     private readonly HtmlContentControl _steps = new() { Dock = DockStyle.Top };
     private readonly HtmlContentControl _summary = new() { Dock = DockStyle.Fill };
     private readonly HtmlContentControl _cardPreview = new() { Dock = DockStyle.Top };
@@ -69,7 +79,7 @@ public class CheckoutView : XtraUserControl
         foreach (var h in new[] { _summary, _cardPreview, _transferInfo, _done }) h.BackColor = Theme.Surface;
         _summary.HtmlTemplate.Styles = SummaryCss;
         _cardPreview.HtmlTemplate.Styles = CardCss;
-        _cardPreview.Height = Theme.Px(150);
+        _cardPreview.Height = Theme.Px(152);
         _transferInfo.HtmlTemplate.Styles = SummaryCss;
         _transferInfo.Height = Theme.Px(210);
         _done.HtmlTemplate.Styles = DoneCss;
@@ -79,33 +89,29 @@ public class CheckoutView : XtraUserControl
         _holder.Properties.NullValuePrompt = "Kart üzerindeki ad soyad";
         _holder.Properties.CharacterCasing = CharacterCasing.Upper;
         _number.Properties.NullValuePrompt = "0000 0000 0000 0000";
-        _number.Properties.MaxLength = 23;
-        _expiry.Properties.Mask.MaskType = DevExpress.XtraEditors.Mask.MaskType.Simple;
-        _expiry.Properties.Mask.EditMask = @"00\/00";   // "/" tarih ayırıcısı sayılmasın
-        _expiry.Properties.Mask.UseMaskAsDisplayFormat = true;
         _expiry.Properties.NullValuePrompt = "AA/YY";
         _cvv.Properties.UseSystemPasswordChar = true;
-        _cvv.Properties.MaxLength = 4;
+        _cvv.Properties.MaxLength = CardValidator.CvvLength;
         _cvv.Properties.NullValuePrompt = "•••";
         _installments.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
 
-        // Kart numarası yazılırken dörtlü gruplara ayrılır, önizleme güncellenir
-        var formatting = false;
-        _number.EditValueChanged += (_, _) =>
-        {
-            if (formatting) return;
-            formatting = true;
-            var digits = CardValidator.Digits(_number.Text);
-            digits = digits[..Math.Min(digits.Length, CardValidator.LengthOf(CardValidator.BrandOf(digits)))];
-            var formatted = CardValidator.Format(digits);
-            if (formatted != _number.Text) { _number.Text = formatted; _number.SelectionStart = formatted.Length; }
-            formatting = false;
-            UpdatePreview();
-        };
+        // Kart numarası: kullanıcı yalnızca rakam yazar, boşlukları uygulama koyar; fazla hane kabul edilmez.
+        // Alandan çıkınca ortadaki haneler gizlenir, düzeltmek için geri dönünce yeniden görünür.
+        _number.KeyPress += (_, e) => DigitsOnly(e, _number.SelectionLength == 0 &&
+            _cardDigits.Length >= CardValidator.LengthOf(CardValidator.BrandOf(_cardDigits)));
+        _number.EditValueChanged += (_, _) => AfterTyping(NumberTyped);
+        _number.Enter += (_, _) => { SetText(_number, CardValidator.Format(_cardDigits)); BeginInvoke(() => _number.SelectionStart = _number.Text.Length); };
+        _number.Leave += (_, _) => HideNumber();
+
+        // Son kullanma: ay ve yıl yazılan rakamlardan ayrılır, "/" kendiliğinden gelir
+        _expiry.KeyPress += (_, e) => DigitsOnly(e, _expiry.SelectionLength == 0 && _expiryText.Length >= 5);
+        _expiry.EditValueChanged += (_, _) => AfterTyping(ExpiryTyped);
+        _expiry.Leave += (_, _) => CompleteExpiry();
+
         _holder.EditValueChanged += (_, _) => UpdatePreview();
-        _expiry.EditValueChanged += (_, _) => UpdatePreview();
-        _cvv.KeyPress += (_, e) => { if (!char.IsDigit(e.KeyChar) && !char.IsControl(e.KeyChar)) e.Handled = true; };
-        _feedback.Watch(_holder, _number, _expiry, _cvv);
+        _cvv.KeyPress += (_, e) => DigitsOnly(e, false);
+        _feedback.Watch(_holder, _cvv);
+        _installments.SelectedIndexChanged += (_, _) => { RenderSummary(); UpdatePayText(); };
         _accept.CheckedChanged += (_, _) => { if (_accept.Checked) _feedback.Clear(); };
 
         _pay = Ui.AccentButton("🔒  Öde", async (_, _) => await PayAsync());
@@ -122,6 +128,13 @@ public class CheckoutView : XtraUserControl
         expItem.TextLocation = DevExpress.Utils.Locations.Top;
         var cvvItem = new LayoutControlItem(_cardForm, _cvv) { Text = "CVV", TextLocation = DevExpress.Utils.Locations.Top };
         cvvItem.Move(expItem, DevExpress.XtraLayout.Utils.InsertType.Right);
+        // Kısa alanlar dar kalsın, taksit tutarları sığsın
+        foreach (var (item, width) in new[] { (holderItem, 160), (expItem, 160), (cvvItem, 80) })
+        {
+            var h = (int)Math.Round(item.MinSize.Height * 96f / Theme.Dpi);   // atanan değer yeniden ölçeklenir
+            item.SizeConstraintsType = SizeConstraintsType.Custom;
+            item.MinSize = item.MaxSize = new Size(width, h);
+        }
         var instItem = new LayoutControlItem(_cardForm, _installments) { Text = "Taksit", TextLocation = DevExpress.Utils.Locations.Top };
         instItem.Move(cvvItem, DevExpress.XtraLayout.Utils.InsertType.Right);
         _cardForm.Root.AddItem("", _accept).TextVisible = false;
@@ -140,7 +153,7 @@ public class CheckoutView : XtraUserControl
         // ---- Ödeme yöntemi seçimi
         _btnCard = MethodButton("💳  Kredi / Banka Kartı", true);
         _btnTransfer = MethodButton("🏦  Havale / EFT", false);
-        var methods = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Theme.Px(50), BackColor = Theme.Surface, WrapContents = false, Padding = Theme.Px(10, 6, 10, 0) };
+        var methods = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Theme.Px(46), BackColor = Theme.Surface, WrapContents = false, Padding = Theme.Px(10, 3, 10, 0) };
         methods.Controls.AddRange([_btnCard, _btnTransfer]);
 
         var payTitle = Title("Ödeme bilgileri");
@@ -153,7 +166,7 @@ public class CheckoutView : XtraUserControl
         payBody.Controls.Add(payTitle);
         var payCard = Ui.Card(payBody, Theme.Px(12, 0, 24, 20));
         payCard.Dock = DockStyle.Right;
-        payCard.Width = Theme.Px(560);
+        payCard.Width = Theme.Px(600);
 
         var sumBody = new PanelControl { Dock = DockStyle.Fill, BorderStyle = BorderStyles.NoBorder, Padding = Theme.Px(10, 0, 10, 10) };
         Theme.Back(sumBody, Theme.Surface);
@@ -201,7 +214,7 @@ public class CheckoutView : XtraUserControl
 
     private static Control Title(string text)
     {
-        var l = new LabelControl { Text = text, Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.None, Height = Theme.Px(44), Padding = Theme.Px(12, 12, 0, 0) };
+        var l = new LabelControl { Text = text, Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.None, Height = Theme.Px(38), Padding = Theme.Px(12, 8, 0, 0) };
         l.Appearance.Font = new Font(Theme.FontName, 13f, FontStyle.Bold);
         l.Appearance.ForeColor = Theme.Text;
         l.Appearance.BackColor = Theme.Surface;
@@ -232,12 +245,87 @@ public class CheckoutView : XtraUserControl
             if (item.Control is TextEdit or ComboBoxEdit && item.Control != _accept)
                 item.Visibility = card ? DevExpress.XtraLayout.Utils.LayoutVisibility.Always : DevExpress.XtraLayout.Utils.LayoutVisibility.Never;
         _feedback.Clear();
+        RenderSummary();
         UpdatePayText();
     }
 
     private void UpdatePayText()
     {
-        _pay.Text = _byCard ? $"🔒  {Total:#,##0} ₺ Öde" : $"✔  Havale bildirimini gönder ({Total:#,##0} ₺)";
+        _pay.Text = _byCard ? $"🔒  {Money(Plan.Total)} Öde" : $"✔  Havale bildirimini gönder ({Money(Plan.Total)})";
+    }
+
+    // ---------- Kart alanlarına yazma
+
+    private static void DigitsOnly(KeyPressEventArgs e, bool full)
+    {
+        if (char.IsControl(e.KeyChar)) return;
+        if (full || !char.IsAsciiDigit(e.KeyChar)) e.Handled = true;
+    }
+
+    /// <summary>Metni, yazma olaylarını tetiklemeden değiştirir.</summary>
+    private void SetText(TextEdit editor, string text, int? caret = null)
+    {
+        _syncing = true;
+        if (editor.Text != text) editor.Text = text;
+        if (caret is { } c) editor.Select(c, 0);
+        _syncing = false;
+    }
+
+    // Editör, değişiklik olayının içinde atanan metni yok sayıyor. Bu yüzden biçimlendirme,
+    // tuş işlendikten hemen sonra çalışacak şekilde sıraya konur.
+    private void AfterTyping(Action format)
+    {
+        if (!_syncing && IsHandleCreated) BeginInvoke(format);
+    }
+
+    private void NumberTyped()
+    {
+        var text = _number.Text;
+        if (text.Contains('•')) return;   // bu arada alandan çıkılmış, numara gizlenmiş
+        int before = text[..Math.Min(_number.SelectionStart, text.Length)].Count(char.IsAsciiDigit);   // imlecin solundaki hane sayısı
+        _cardDigits = CardValidator.Limit(text);
+        var formatted = CardValidator.Format(_cardDigits);
+        // İmleç, boşluklar eklenince de aynı hanenin yanında kalır
+        int caret = 0;
+        for (int seen = 0; caret < formatted.Length && seen < before; caret++)
+            if (formatted[caret] != ' ') seen++;
+        SetText(_number, formatted, caret);
+        _feedback.Clear();
+        UpdatePreview();
+    }
+
+    /// <summary>Numara tamamsa alanda yalnızca ilk 4 ve son 4 hane kalır; eksikse kullanıcı görsün diye açık bırakılır.</summary>
+    private void HideNumber()
+    {
+        if (_cardDigits.Length > 0 && _cardDigits.Length == CardValidator.LengthOf(CardValidator.BrandOf(_cardDigits)))
+            SetText(_number, CardValidator.MaskMiddle(_cardDigits));
+    }
+
+    private void ExpiryTyped()
+    {
+        var digits = CardValidator.Digits(_expiry.Text);
+        // "08/" iken geri silme yalnızca "/" işaretini siler; ay da silinsin ki alan takılı kalmasın
+        if (_expiryText != "" && _expiryText == _expiry.Text + "/") digits = digits[0] == '0' ? "" : digits[..1];
+        _expiryText = CardValidator.FormatExpiry(digits);
+        SetText(_expiry, _expiryText, _expiryText.Length);
+        _feedback.Clear();
+        UpdatePreview();
+    }
+
+    private void CompleteExpiry()
+    {
+        _expiryText = CardValidator.CompleteExpiry(_expiryText, DateTime.Today);
+        SetText(_expiry, _expiryText);
+        UpdatePreview();
+    }
+
+    private void ClearCard()
+    {
+        _cardDigits = _expiryText = "";
+        SetText(_number, "");
+        SetText(_expiry, "");
+        _cvv.Text = "";
+        UpdatePreview();
     }
 
     // ---------- Sayfayı hazırlama
@@ -248,22 +336,20 @@ public class CheckoutView : XtraUserControl
         _items = items;
         ShowPage(_formPage);
         _holder.Text = AppServices.Auth.CurrentUser?.FullName.ToUpperInvariant() ?? "";
-        _number.Text = _expiry.Text = _cvv.Text = "";
+        ClearCard();
         _accept.Checked = false;
-        _pay.Enabled = true;
+        _pay.Enabled = _installments.Enabled = true;
         _feedback.Clear();
 
+        _plans = InstallmentPlan.For(Total);
+        _installments.SelectedIndex = -1;
         _installments.Properties.Items.Clear();
-        _installments.Properties.Items.Add($"Tek çekim — {Total:#,##0} ₺");
-        foreach (var n in new[] { 2, 3, 6 })
-            _installments.Properties.Items.Add($"{n} taksit — aylık {Total / n:#,##0.00} ₺");
+        _installments.Properties.Items.AddRange(_plans);
         _installments.SelectedIndex = 0;
 
         RenderSteps(2);
-        RenderSummary();
         RenderTransfer();
         SetMethod(true);
-        UpdatePreview();
         BeginInvoke(() => _number.Focus());
     }
 
@@ -280,12 +366,12 @@ public class CheckoutView : XtraUserControl
 
     private void RenderSummary()
     {
-        var user = AppServices.Auth.CurrentUser!;
+        if (_items.Count == 0 || AppServices.Auth.CurrentUser is not { } user) return;
         var sb = new StringBuilder("<div class='list'>");
         foreach (var i in _items)
         {
             var icon = i.Trip?.Icon ?? "🏨";
-            var badge = i.Trip != null ? $"<div class='badge'>{i.Leg}</div>" : "<div class='badge hotel'>Konaklama</div>";
+            var badge = i.Trip != null ? $"<div class='badge'>{i.Leg}</div>" : "<div class='badge hotelbadge'>Konaklama</div>";
             var name = i.Trip != null ? $"{H(i.Trip.Company)} {H(i.Trip.Code)}" : $"{H(i.Hotel!.Name)} {i.Hotel.StarText}";
             var detail = i.Trip != null
                 ? $"{H(i.Trip.FromCity)} → {H(i.Trip.ToCity)} · {i.Trip.DepartTime:dd MMMM ddd, HH:mm} · {i.People} yolcu"
@@ -296,8 +382,12 @@ public class CheckoutView : XtraUserControl
         }
         sb.Append("</div>")
           .Append($"<div class='totals'><div class='trow'><div>Ara toplam</div><div>{Total:#,##0} ₺</div></div>")
-          .Append("<div class='trow muted'><div>Hizmet bedeli</div><div>0 ₺</div></div>")
-          .Append($"<div class='trow big'><div>Toplam</div><div>{Total:#,##0} ₺</div></div></div>")
+          .Append(Plan.Count > 1
+              ? $"<div class='trow'><div>Taksit bedeli (%{Plan.RatePercent:0.#})</div><div>+{Money(Plan.Fee)}</div></div>"
+              : "<div class='trow'><div>Hizmet bedeli</div><div>0 ₺</div></div>")
+          .Append($"<div class='trow bigrow'><div>Toplam</div><div>{Money(Plan.Total)}</div></div>")
+          .Append(Plan.Count > 1 ? $"<div class='trow'><div>Aylık ödeme</div><div>{Plan.Count} × {Money(Plan.Monthly)}</div></div>" : "")
+          .Append("</div>")
           .Append($"<div class='who'>👤 <b>{H(user.FullName)}</b> · {H(user.Email)}<br>Biletler ve rezervasyon kodu bu hesaba kaydedilir.</div>");
         _summary.HtmlTemplate.Template = sb.ToString();
     }
@@ -307,18 +397,16 @@ public class CheckoutView : XtraUserControl
             "<div class='transfer'><div class='name'>🏦 Havale / EFT ile ödeme (demo)</div>" +
             "<div class='detail'>Gerçek bir uygulamada burada şirketin banka hesabı yazar. Bu proje bir demo olduğu için " +
             "havale bildirimi gönderdiğinde rezervasyon hemen onaylanır; para transferi yapılmaz.</div>" +
-            $"<div class='trow big'><div>Ödenecek tutar</div><div>{Total:#,##0} ₺</div></div>" +
+            $"<div class='trow bigrow'><div>Ödenecek tutar</div><div>{Total:#,##0} ₺</div></div>" +
             "<div class='detail'>Açıklamaya rezervasyon kodunu yazman istenir (onay sonrası gösterilir).</div></div>";
 
     /// <summary>Yazdıkça güncellenen kart önizlemesi.</summary>
     private void UpdatePreview()
     {
-        var digits = CardValidator.Digits(_number.Text);
-        var brand = CardValidator.BrandOf(digits);
-        var len = CardValidator.LengthOf(brand);
-        var shown = CardValidator.Format(digits.PadRight(len, '•'));
+        var brand = CardValidator.BrandOf(_cardDigits);
+        var shown = CardValidator.MaskMiddle(_cardDigits);
         var brandText = brand == CardBrand.Unknown ? "" : brand == CardBrand.Amex ? "AMERICAN EXPRESS" : brand.ToString().ToUpperInvariant();
-        var exp = _expiry.Text.Contains('_') || _expiry.Text.Trim() is "" or "/" ? "AA/YY" : _expiry.Text;
+        var exp = _expiryText == "" ? "AA/YY" : _expiryText;
         var holder = _holder.Text.Trim() == "" ? "AD SOYAD" : _holder.Text.Trim();
         _cardPreview.HtmlTemplate.Template =
             $"<div class='card {brand.ToString().ToLowerInvariant()}'>" +
@@ -333,10 +421,12 @@ public class CheckoutView : XtraUserControl
     private async Task PayAsync()
     {
         _feedback.Clear();
+        CompleteExpiry();   // Enter ile gelindiyse alandan çıkılmamış olabilir
+        var plan = Plan;
         PaymentResult? payment = null;
         if (_byCard)
         {
-            payment = AppServices.Payments.Pay(new CardInfo(_holder.Text, _number.Text, _expiry.Text, _cvv.Text), Total);
+            payment = AppServices.Payments.Pay(new CardInfo(_holder.Text, _cardDigits, _expiryText, _cvv.Text), plan.Total);
             if (!payment.Success)
             {
                 _feedback.Error("Ödeme bilgilerini kontrol et", payment.Error!);
@@ -350,43 +440,44 @@ public class CheckoutView : XtraUserControl
         }
 
         // Ödeme işleniyormuş gibi kısa bir bekleme (demo)
-        _pay.Enabled = false;
+        _pay.Enabled = _installments.Enabled = false;
         _pay.Text = "⏳  Ödeme işleniyor…";
         await Task.Delay(900);
         try
         {
-            var code = AppServices.Bookings.Create(AppServices.Auth.CurrentUser!.Id, _items);
-            ShowDone(code, payment?.MaskedCard, payment?.Reference);
+            var code = AppServices.Bookings.Create(AppServices.Auth.CurrentUser!.Id, _items, plan.Fee);
+            ShowDone(code, plan, payment?.MaskedCard, payment?.Reference);
             Purchased?.Invoke(this, EventArgs.Empty);
         }
         catch (InvalidOperationException ex)
         {
             _feedback.Error("Satın alma tamamlanamadı", ex.Message);
-            _pay.Enabled = true;
+            _pay.Enabled = _installments.Enabled = true;
             UpdatePayText();
         }
     }
 
-    private void ShowDone(string code, string? maskedCard, string? reference)
+    private void ShowDone(string code, InstallmentPlan plan, string? maskedCard, string? reference)
     {
         RenderSteps(4);
         var paidWith = maskedCard != null
-            ? $"{H(maskedCard)} · {H(_installments.Text.Split('—')[0].Trim())}"
+            ? $"{H(maskedCard)} · {plan.Name}" + (plan.Count > 1 ? $" ({plan.Count} × {Money(plan.Monthly)})" : "")
             : "Havale / EFT (demo)";
         var sb = new StringBuilder("<div class='box'><div class='check'>✔</div>")
             .Append("<div class='title'>Satın alma tamamlandı!</div>")
             .Append("<div class='sub'>Biletlerin ve rezervasyonların hesabına kaydedildi.</div>")
             .Append($"<div class='code'><div class='cap'>REZERVASYON KODUN</div><div class='val'>{H(code)}</div></div>")
             .Append("<div class='rows'>")
-            .Append($"<div class='r'><div>Ödenen tutar</div><div><b>{Total:#,##0} ₺</b></div></div>")
+            .Append($"<div class='r'><div>Ödenen tutar</div><div><b>{Money(plan.Total)}</b></div></div>")
             .Append($"<div class='r'><div>Ödeme</div><div>{paidWith}</div></div>");
         if (reference != null) sb.Append($"<div class='r'><div>Ödeme referansı</div><div>{H(reference)}</div></div>");
         foreach (var i in _items) sb.Append($"<div class='r'><div>{H(i.Title)}</div><div>{i.Total:#,##0} ₺</div></div>");
+        if (plan.Fee > 0) sb.Append($"<div class='r'><div>Taksit bedeli (%{plan.RatePercent:0.#})</div><div>+{Money(plan.Fee)}</div></div>");
         sb.Append("</div><div class='sub'>Bu bir demo ödemedir; karttan para çekilmedi.</div></div>");
         _done.HtmlTemplate.Template = sb.ToString();
         ShowPage(_donePage);
         // Kart bilgisi ekranda da kalmasın
-        _number.Text = _cvv.Text = _expiry.Text = "";
+        ClearCard();
     }
 
     // ---------- Görünüm (HTML + CSS)
@@ -411,7 +502,7 @@ public class CheckoutView : XtraUserControl
         .main { flex-grow: 1; }
         .badge { padding: 1px 8px; border-radius: 8px; font-size: 8.5pt; font-weight: bold; width: 60px;
                  background-color: {{Theme.Hex(Theme.PrimaryLight)}}; color: {{Theme.Hex(Theme.Primary)}}; }
-        .badge.hotel { width: 80px; background-color: #FFF1E8; color: {{Theme.Hex(Theme.Accent)}}; }
+        .hotelbadge { width: 80px; background-color: #FFF1E8; color: {{Theme.Hex(Theme.Accent)}}; }
         .name { margin-top: 3px; font-size: 12pt; font-weight: bold; color: {{Theme.Hex(Theme.Text)}}; }
         .detail { margin-top: 2px; color: {{Theme.Hex(Theme.Muted)}}; }
         .price { display: flex; flex-direction: column; align-items: flex-end; margin-left: 12px; }
@@ -419,8 +510,7 @@ public class CheckoutView : XtraUserControl
         .unit { white-space: nowrap; font-size: 9pt; color: {{Theme.Hex(Theme.Muted)}}; }
         .totals { margin: 8px 12px 0 12px; padding: 10px 14px; border-radius: 10px; background-color: #F7F9FA; }
         .trow { display: flex; flex-direction: row; justify-content: space-between; padding: 3px 0; color: {{Theme.Hex(Theme.Text)}}; }
-        .trow.muted { color: {{Theme.Hex(Theme.Muted)}}; }
-        .trow.big { margin-top: 4px; font-size: 15pt; font-weight: bold; color: {{Theme.Hex(Theme.PrimaryDark)}}; }
+        .bigrow { margin-top: 4px; font-size: 15pt; font-weight: bold; color: {{Theme.Hex(Theme.PrimaryDark)}}; }
         .who { margin: 12px; color: {{Theme.Hex(Theme.Muted)}}; }
         .transfer { margin: 4px 2px 8px 2px; padding: 12px 14px; border-radius: 10px; background-color: #F7F9FA; }
         """;
@@ -428,10 +518,10 @@ public class CheckoutView : XtraUserControl
     private static string CardCss => $$"""
         .card { margin: 4px 12px 8px 12px; padding: 12px 20px; height: 112px; border-radius: 14px;
                 background-color: {{Theme.Hex(Theme.PrimaryDark)}}; color: white; display: flex; flex-direction: column; }
-        .card.visa { background-color: #1A3C8F; }
-        .card.mastercard { background-color: #2B2B2B; }
-        .card.troy { background-color: #0B6E6E; }
-        .card.amex { background-color: #2E6FA8; }
+        .visa { background-color: #1A3C8F; }
+        .mastercard { background-color: #2B2B2B; }
+        .troy { background-color: #0B6E6E; }
+        .amex { background-color: #2E6FA8; }
         .top { display: flex; flex-direction: row; justify-content: space-between; align-items: center; }
         .chip { width: 34px; height: 24px; border-radius: 5px; background-color: #E3C16F; }
         .brand { font-size: 12pt; font-weight: bold; }

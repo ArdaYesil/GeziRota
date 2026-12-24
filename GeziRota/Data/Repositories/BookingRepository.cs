@@ -10,12 +10,13 @@ public sealed class BookingRepository : RepositoryBase, IBookingRepository
 {
     protected override string TableName => "Bookings";
 
-    public string Create(int userId, IEnumerable<CartItem> items)
+    public string Create(int userId, IEnumerable<CartItem> items, decimal installmentFee = 0)
     {
         var list = items.ToList();
         if (list.Count == 0) throw new ArgumentException("Sepet boş.", nameof(items));
         var packageCode = list.Count > 1 ? "PKT-" + NewCode(6) : "";
         string firstPnr = "";
+        decimal sum = list.Sum(i => i.Total), feeLeft = installmentFee;
 
         using var con = Open();
         using var tx = con.BeginTransaction();
@@ -35,6 +36,10 @@ public sealed class BookingRepository : RepositoryBase, IBookingRepository
                     throw new InvalidOperationException($"{item.Trip.Code} seferinde yeterli boş koltuk kalmadı ({free} koltuk).");
             }
 
+            // Taksit bedeli orantılı dağıtılır; kuruş farkı son kalemde kapanır
+            var fee = item == list[^1] || sum == 0 ? feeLeft : Math.Round(installmentFee * item.Total / sum, 2);
+            feeLeft -= fee;
+
             var pnr = NewCode(6);
             if (firstPnr == "") firstPnr = pnr;
             using var cmd = Command(con, """
@@ -47,7 +52,7 @@ public sealed class BookingRepository : RepositoryBase, IBookingRepository
                 ("$e", item.Trip != null ? null : ToDb(item.CheckOut)),
                 ("$pe", item.People),
                 ("$se", item.Trip != null ? AssignSeats(con, tx, item.Trip, item.People) : null),
-                ("$tp", (double)item.Total), ("$pk", packageCode), ("$c", ToDb(DateTime.Now)));
+                ("$tp", (double)(item.Total + fee)), ("$pk", packageCode), ("$c", ToDb(DateTime.Now)));
             cmd.Transaction = tx;
             cmd.ExecuteNonQuery();
         }

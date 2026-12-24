@@ -15,6 +15,32 @@ public sealed record PaymentResult(bool Success, string? Error, PaymentField Fie
     public static PaymentResult Fail(PaymentField field, string error) => new(false, error, field, null, null);
 }
 
+/// <summary>Bir taksit seçeneği. Taksit sayısı arttıkça taksit bedeli de artar.</summary>
+public sealed record InstallmentPlan(int Count, decimal RatePercent, decimal Monthly, decimal Total, decimal Fee)
+{
+    /// <summary>Taksit sayısı ve toplam tutara eklenen bedel (yüzde).</summary>
+    private static readonly (int count, decimal rate)[] Rates = [(1, 0m), (2, 2m), (3, 3m), (6, 7m), (9, 11m), (12, 15m)];
+
+    /// <summary>
+    /// Tutar için bütün seçenekler. Aylık tutar kuruşa yukarı yuvarlanır, toplam aylık × taksit sayısıdır;
+    /// böylece ekrandaki tutarlar her zaman birbirini tutar. Örnek: 10.000 ₺, 2 taksit → 2 × 5.100 = 10.200 ₺.
+    /// </summary>
+    public static List<InstallmentPlan> For(decimal amount) => Rates.Select(r =>
+    {
+        if (r.count == 1) return new InstallmentPlan(1, 0, amount, amount, 0);
+        var monthly = Math.Ceiling(amount * (1 + r.rate / 100) / r.count * 100) / 100;
+        var total = monthly * r.count;
+        return new InstallmentPlan(r.count, r.rate, monthly, total, total - amount);
+    }).ToList();
+
+    private static string Money(decimal v) => v == Math.Truncate(v) ? $"{v:#,##0} ₺" : $"{v:#,##0.00} ₺";
+
+    public string Name => Count == 1 ? "Tek çekim" : $"{Count} taksit";
+    public override string ToString() => Count == 1
+        ? $"Tek çekim · {Money(Total)}"
+        : $"{Count} taksit · {Count} × {Money(Monthly)} = {Money(Total)}";
+}
+
 /// <summary>Ödeme alma sözleşmesi. Şu an yalnızca demo uygulaması var; gerçek bir ödeme kuruluşu aynı arayüzle eklenebilir.</summary>
 public interface IPaymentService
 {
@@ -39,7 +65,8 @@ public static class CardValidator
     }
 
     public static int LengthOf(CardBrand brand) => brand == CardBrand.Amex ? 15 : 16;
-    public static int CvvLengthOf(CardBrand brand) => brand == CardBrand.Amex ? 4 : 3;
+    /// <summary>Güvenlik kodu bütün kartlarda 3 hane olarak alınır.</summary>
+    public const int CvvLength = 3;
 
     /// <summary>Luhn algoritması: kart numarasının son hanesi, diğer hanelerden hesaplanan kontrol hanesidir.</summary>
     public static bool Luhn(string number)
@@ -57,10 +84,58 @@ public static class CardValidator
     }
 
     /// <summary>"4111111111111111" → "4111 1111 1111 1111" (Amex: 4-6-5).</summary>
-    public static string Format(string number)
+    public static string Format(string number) => Group(Digits(number), BrandOf(number));
+
+    /// <summary>Fazla haneleri atar: Amex 15, diğer kartlar 16 hane.</summary>
+    public static string Limit(string number)
     {
         var d = Digits(number);
-        int[] groups = BrandOf(d) == CardBrand.Amex ? [4, 6, 5] : [4, 4, 4, 4, 3];
+        return d[..Math.Min(d.Length, LengthOf(BrandOf(d)))];
+    }
+
+    /// <summary>
+    /// Yalnızca ilk 4 ve son 4 hane görünür: "4111 •••• •••• 1111".
+    /// Henüz yazılmamış haneler "·" ile gösterilir.
+    /// </summary>
+    public static string MaskMiddle(string number)
+    {
+        var d = Limit(number);
+        var brand = BrandOf(d);
+        int len = LengthOf(brand);
+        var chars = Enumerable.Range(0, len).Select(i => i >= d.Length ? '·' : i < 4 || i >= len - 4 ? d[i] : '•');
+        return Group(new string(chars.ToArray()), brand);
+    }
+
+    /// <summary>
+    /// Son kullanma tarihini yazarken biçimlendirir; ilk değer ay, ikincisi yıldır.
+    /// "8" → "08/" (83. ay olamaz), "831" → "08/31", "1234" → "12/34", "131" → "01/31".
+    /// </summary>
+    public static string FormatExpiry(string typed)
+    {
+        var d = Digits(typed);
+        if (d.Length == 0) return "";
+        if (d[0] > '1' || (d[0] == '1' && d.Length > 1 && d[1] > '2')) d = "0" + d;   // tek haneli ay
+        if (d.Length == 1) return d;
+        if (d.StartsWith("00")) return "0";                                          // 0. ay yok
+        var year = d[2..];
+        if (year.Length >= 4 && year.StartsWith("20")) year = year[2..];              // "08/2031" yapıştırılırsa
+        return d[..2] + "/" + year[..Math.Min(2, year.Length)];
+    }
+
+    /// <summary>
+    /// Alandan çıkınca eksik kalan tarihi yorumlar: "12/7" (1, 2, 7) → "01/27".
+    /// Sonuç geçmiş bir yıl oluyorsa dokunmaz.
+    /// </summary>
+    public static string CompleteExpiry(string text, DateTime today)
+    {
+        var d = Digits(text);
+        if (d.Length != 3 || d[0] != '1') return text;
+        return 2000 + int.Parse(d[1..]) >= today.Year ? $"01/{d[1..]}" : text;
+    }
+
+    private static string Group(string d, CardBrand brand)
+    {
+        int[] groups = brand == CardBrand.Amex ? [4, 6, 5] : [4, 4, 4, 4, 3];
         var parts = new List<string>();
         int pos = 0;
         foreach (var g in groups)
@@ -103,8 +178,8 @@ public static class CardValidator
         if (year > today.Year + 20) return (PaymentField.Expiry, "Son kullanma yılı geçerli görünmüyor.");
 
         var cvv = Digits(card.Cvv);
-        if (cvv.Length != CvvLengthOf(brand) || cvv.Length != card.Cvv.Trim().Length)
-            return (PaymentField.Cvv, $"Güvenlik kodu (CVV) {CvvLengthOf(brand)} haneli olmalı; kartın arkasında yazar.");
+        if (cvv.Length != CvvLength || cvv.Length != card.Cvv.Trim().Length)
+            return (PaymentField.Cvv, $"Güvenlik kodu (CVV) {CvvLength} haneli olmalı; kartın arkasında yazar.");
 
         return (PaymentField.None, null);
     }

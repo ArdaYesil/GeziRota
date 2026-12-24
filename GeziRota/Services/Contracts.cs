@@ -59,7 +59,8 @@ public interface IHotelRepository
 public interface IBookingRepository
 {
     /// <summary>Sepetteki her kalem için rezervasyon açar; paket kodunu ya da PNR'ı döndürür.</summary>
-    string Create(int userId, IEnumerable<CartItem> items);
+    /// <remarks>Taksit bedeli varsa kalemlere tutarlarıyla orantılı eklenir; kaydedilen tutar ödenen tutardır.</remarks>
+    string Create(int userId, IEnumerable<CartItem> items, decimal installmentFee = 0);
     List<Booking> GetByUser(int userId);
     void Cancel(int userId, int bookingId);
     List<Booking> GetAll();
