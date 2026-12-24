@@ -40,16 +40,17 @@ düşer ve üstte sarı bir uyarı gösterir; uygulama çalışmaya devam eder. 
   (mesafeye göre süre ve fiyat, gerçek firma adları). Her seferin **Kaynak** sütununda "Ignav" ya da "Simülasyon" yazar.
 - Tasarım: `IFlightProvider` arayüzü + `IgnavFlightProvider`; `TripRepository` sağlayıcıyı yapıcıdan alır,
   başka bir uçuş kaynağı eklemek için yalnızca yeni bir sınıf yazmak yeterlidir.
+
 ## Ekranlar
 
 | Ekran | Ne yapar |
 |---|---|
 | Keşfet (AI) | Kalkış, tarih, kişi, bütçe, ilgi alanı ve serbest not → AI 3 yer önerir; **Rastgele Bir Yer Öner** sürpriz tek yer seçer. Seçilen yer için *"Bu bileti alırsan burada kalırsın"* paketi (gidiş + dönüş + otel), gün gün plan, tüm biletler ve oteller |
-| Bilet Ara | Uçak / otobüs / tren seferi arama ve satın alma |
+| Bilet Ara | Üstteki **Uçak / Otobüs / Tren** düğmeleriyle sefer arama ve satın alma; uçakta **tek yön** ya da **gidiş-dönüş** |
 | Otel Ara | Şehir ve tarihe göre otel arama, rezervasyon |
 | AI Asistan | DevExpress **AIChatControl** + Claude ile sohbet |
 | Admin Paneli | Yalnızca **admin yetkisi** olanlara görünür: seferleri filtreleme, **fiyat güncelleme**, **sefer iptali** (o seferin biletleri de iptal olur), tüm rezervasyonlar, kullanıcılara yetki verme / kaldırma, Excel / PDF |
-| Ödeme | "Satın Al" deyince açılan sayfa (giriş gerekir): adımlar (Sepet → Ödeme → Onay), sipariş özeti, kart / havale seçimi, yazdıkça dolan kart önizlemesi, kart numarası (Luhn), son kullanma, CVV ve taksit kontrolü; onayda rezervasyon kodu. **Demo ödeme:** gerçek ödeme alınmaz, kart bilgisi saklanmaz |
+| Ödeme | "Satın Al" deyince açılan sayfa (giriş gerekir): adımlar (Sepet → Ödeme → Onay), sipariş özeti, kart / havale seçimi, yazdıkça dolan kart önizlemesi, kart numarası (Luhn), son kullanma ve CVV kontrolü, numaranın yalnızca ilk 4 ve son 4 hanesi görünür, taksit sayısına göre artan taksit bedeli; onayda rezervasyon kodu. **Demo ödeme:** gerçek ödeme alınmaz, kart bilgisi saklanmaz |
 | Giriş Yap / Kayıt Ol | Misafirin menüsünde görünür; ana pencerede tam ekran sayfa olarak açılır |
 | Hesabım | Profil kartı, gezi özeti (yaklaşan sefer, rezervasyon, plan, toplam harcama), sıradaki sefer; ad soyad / e-posta güncelleme ve şifre değiştirme aynı sayfada (giriş gerekir) |
 | Seferlerim | Alınan uçak / otobüs / tren biletleri kart olarak: yaklaşan (kaç gün kaldığıyla), geçmiş ve iptal edilenler; yaklaşan seferi iptal etme (giriş gerekir) |
@@ -88,8 +89,21 @@ GeziRota/
   Services/PackageService.cs    "Bu bileti alırsan burada kalırsın" paket seçimi
   Services/AiService.cs         Claude istemcisi + AI Asistan sohbet istemcisi
   Services/IgnavFlightProvider.cs   Gerçek uçuş fiyat ve saatleri (Ignav API)
+  Services/AdminService.cs      Admin işlemleri: her yöntemde yetki kontrolü
+  Services/PaymentService.cs    Demo ödeme, kart doğrulama (Luhn) ve taksit planı
+  Services/AppSettings.cs       Bilgisayarda saklanan ayarlar (API anahtarları)
   UI/Theme.cs                   Renk paleti, yazı tipi ve ekran ölçeğine göre boyutlandırma
-  UI/                           MainForm (sol menü), Keşfet, arama ekranları, giriş sayfası, ödeme, profil, plan düzenleme
+  UI/Ui.cs, Icons.cs, FormFeedback.cs   Ortak bileşenler: tablo, düğme, Excel / PDF çıktısı, simgeler, form uyarıları
+  UI/MainForm.cs                Ana pencere ve sol menü
+  UI/DiscoverView.cs            Keşfet (AI önerisi, paket, gezi planı)
+  UI/SearchViews.cs             Bilet Ara ve Otel Ara
+  UI/AssistantView.cs           AI Asistan sohbeti
+  UI/LoginView.cs               Giriş / kayıt sayfası
+  UI/CheckoutView.cs            Ödeme sayfası (sepet, ödeme, onay)
+  UI/AccountViews.cs            AccountViewBase, Rezervasyonlarım, Gezi Planlarım
+  UI/AccountView.cs, MyTripsView.cs     Hesabım, Seferlerim
+  UI/AdminView.cs               Admin Paneli
+  UI/PlanEditForm.cs, SettingsForm.cs   Plan düzenleme ve ayarlar pencereleri
 ```
 
 ## Nesne yönelimli tasarım
@@ -98,15 +112,15 @@ GeziRota/
   `IRecommendationService` arayüzünü uygular. `RecommendationEngine` hangisinin çalıştığını bilmeden önce
   birincili dener, hata olursa yedeğe geçer.
 - **Kalıtım ve soyut sınıflar:** `RepositoryBase` (6 repository), `RecommendationServiceBase` (2 öneri motoru),
-  `AccountViewBase` (Rezervasyonlarım ve Gezi Planlarım ekranları) soyut taban sınıflardır; alt sınıflar
+  `AccountViewBase` (Hesabım, Seferlerim, Rezervasyonlarım, Gezi Planlarım ve Admin Paneli ekranları) soyut taban sınıflardır; alt sınıflar
   `TableName`, `RecommendAsync`, `LoadData` gibi üyeleri override eder.
 - **Kapsülleme:** `TripRequest`, `CartItem` ve `TravelPlan` geçersiz değerleri (kişi sayısı, bütçe, tarih,
   başlık) kabul etmez; şifre özeti `PasswordHash` sınıfında saklanır ve dışarıya yalnızca `Verify` açılır.
 - **Bağımlılıkların dışarıdan verilmesi:** Servisler ihtiyaç duydukları repository'yi yapıcıda arayüz olarak alır
   (`AuthService(IUserRepository)`, `TripRepository(ICityRepository)`); hepsi `AppServices` içinde kurulur.
 
-Seferler gerçek değildir: bir güzergâh/gün ilk arandığında mesafeye göre sabit tohumla üretilip
-veritabanına yazılır; satılan koltuklar düşülür.
+Bir güzergâhın o günkü seferleri ilk aramada hazırlanıp veritabanına yazılır: Ignav anahtarı varsa uçuşlar gerçek
+veriyle gelir, otobüs ve tren seferleri mesafeye göre sabit tohumla üretilir. Satılan koltuklar düşülür.
 
 ## Not
 
