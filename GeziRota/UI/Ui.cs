@@ -152,6 +152,33 @@ public static class Ui
         };
     }
 
+    /// <summary>PDF raporu: yatay A4, küçük yazı ve başlık; böylece sütunlar kesilmeden sığar.</summary>
+    public static void ExportPdf(GridControl grid, GridView view, string path, string title)
+    {
+        view.OptionsPrint.AutoWidth = true;
+        view.OptionsPrint.UsePrintStyles = true;
+        var small = new Font(Theme.FontName, 7.5f);
+        view.AppearancePrint.Row.Font = small;
+        view.AppearancePrint.Row.Options.UseFont = true;
+        view.AppearancePrint.HeaderPanel.Font = new Font(Theme.FontName, 7.5f, FontStyle.Bold);
+        view.AppearancePrint.HeaderPanel.Options.UseFont = true;
+        using var system = new DevExpress.XtraPrinting.PrintingSystem();
+        using var link = new DevExpress.XtraPrinting.PrintableComponentLink(system)
+        {
+            Component = grid, Landscape = true, PaperKind = DevExpress.Drawing.Printing.DXPaperKind.A4,
+            Margins = new System.Drawing.Printing.Margins(40, 40, 60, 40)
+        };
+        link.CreateReportHeaderArea += (_, e) =>
+        {
+            e.Graph.Font = new Font(Theme.FontName, 13f, FontStyle.Bold);
+            e.Graph.DrawString($"GeziRota – {title}", Theme.PrimaryDark, new RectangleF(0, 0, 700, 28), DevExpress.XtraPrinting.BorderSide.None);
+            e.Graph.Font = small;
+            e.Graph.DrawString($"Oluşturulma: {DateTime.Now:dd.MM.yyyy HH:mm}", Theme.Muted, new RectangleF(0, 28, 700, 22), DevExpress.XtraPrinting.BorderSide.None);
+        };
+        link.CreateDocument();
+        system.ExportToPdf(path);
+    }
+
     /// <summary>Tablodaki görünür satırları Excel (.xlsx) ya da PDF dosyasına aktarır.</summary>
     public static void ExportGrid(GridControl grid, IWin32Window? owner, string baseName, bool pdf)
     {
@@ -170,11 +197,7 @@ public static class Ui
         actions.ForEach(c => c.Visible = false);
         try
         {
-            if (pdf)
-            {
-                view.OptionsPrint.AutoWidth = true;
-                grid.ExportToPdf(dlg.FileName);
-            }
+            if (pdf) ExportPdf(grid, view, dlg.FileName, baseName);
             else grid.ExportToXlsx(dlg.FileName);
 
             if (XtraMessageBox.Show(owner, $"Dosya kaydedildi:\n{dlg.FileName}\n\nŞimdi açılsın mı?", "Dışa Aktar",
