@@ -57,6 +57,12 @@ public interface IHotelRepository
     List<Hotel> Search(int cityId, DateTime checkIn, DateTime checkOut, int people);
 }
 
+/// <summary>Şehirlerin gezilecek yerleri.</summary>
+public interface IPlaceRepository
+{
+    List<Place> GetByCity(int cityId);
+}
+
 /// <summary>Bilet ve otel rezervasyonları.</summary>
 public interface IBookingRepository
 {

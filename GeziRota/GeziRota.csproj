@@ -9,6 +9,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Gerçek otel ve gezilecek yerler: © OpenStreetMap katkıcıları (ODbL) -->
+    <Content Remove="Data\osm.json" />
+    <EmbeddedResource Include="Data\osm.json" LogicalName="GeziRota.osm.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Anthropic" Version="13.20.0" />
     <PackageReference Include="DevExpress.AIIntegration.WinForms.Chat" Version="26.1.7" />
     <PackageReference Include="DevExpress.Win.BonusSkins" Version="26.1.7" />

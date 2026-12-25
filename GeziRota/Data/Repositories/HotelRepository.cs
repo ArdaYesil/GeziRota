@@ -17,9 +17,12 @@ public sealed class HotelRepository : RepositoryBase, IHotelRepository
 
         using var con = Open();
         using var cmd = Command(con, """
-            SELECT h.Id,h.CityId,c.Name,h.Name,h.Stars,h.PricePerNight,h.Rating,h.Features
-            FROM Hotels h JOIN Cities c ON c.Id = h.CityId WHERE h.CityId = $c ORDER BY h.Rating DESC
-            """, ("$c", cityId));
+            SELECT h.Id,h.CityId,c.Name,h.Name,h.Stars,h.PricePerNight,h.Rating,h.Features,h.Source,h.Lat,h.Lon
+            FROM Hotels h JOIN Cities c ON c.Id = h.CityId WHERE h.CityId = $c
+              -- Şehrin gerçek otelleri varsa örnek oteller listelenmez (eski rezervasyonlar için tabloda kalır)
+              AND (h.Source = $real OR NOT EXISTS (SELECT 1 FROM Hotels x WHERE x.CityId = h.CityId AND x.Source = $real))
+            ORDER BY h.Rating DESC, h.Stars DESC, h.Id
+            """, ("$c", cityId), ("$real", Hotel.RealSource));
         using var r = cmd.ExecuteReader();
         var list = new List<Hotel>();
         while (r.Read())
@@ -29,6 +32,7 @@ public sealed class HotelRepository : RepositoryBase, IHotelRepository
             {
                 Id = r.GetInt32(0), CityId = r.GetInt32(1), CityName = r.GetString(2), Name = r.GetString(3),
                 Stars = r.GetInt32(4), PricePerNight = price, Rating = r.GetDouble(6), Features = r.GetString(7),
+                Source = r.GetString(8), Lat = r.IsDBNull(9) ? null : r.GetDouble(9), Lon = r.IsDBNull(10) ? null : r.GetDouble(10),
                 Nights = nights, TotalPrice = price * nights * rooms
             });
         }

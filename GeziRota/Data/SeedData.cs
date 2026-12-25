@@ -121,6 +121,22 @@ public static class SeedData
         Tags = tags, BestSeason = season, Description = desc, Attractions = attractions
     };
 
+    /// <summary>Şehre ve yıldıza göre ortalama gecelik fiyat (TL).</summary>
+    private static decimal PriceLevel(City city, int stars)
+    {
+        decimal basePrice = city.IsDomestic ? 1100m : 2600m;
+        if (city.Name is "İstanbul" or "Bodrum" or "Kapadokya") basePrice *= 1.4m;
+        if (city.Name is "Londra" or "Paris" or "Dubai" or "Amsterdam") basePrice *= 1.5m;
+        return basePrice * (0.45m + stars * 0.38m);
+    }
+
+    /// <summary>Gerçek otel için tahmini gecelik fiyat; yıldızı bilinmiyorsa 3 yıldız sayılır. Aynı otel hep aynı fiyatı alır.</summary>
+    public static decimal EstimatePrice(City city, int stars, string hotelName)
+    {
+        var rnd = new Random(hotelName.Aggregate(17, (h, ch) => h * 31 + ch));
+        return Math.Round(PriceLevel(city, stars == 0 ? 3 : stars) * (decimal)(0.85 + rnd.NextDouble() * 0.3) / 50m) * 50m;
+    }
+
     /// <summary>Her şehre 4-5 otel üretir (sabit tohumla, her kurulumda aynı sonuç).</summary>
     public static IEnumerable<Hotel> HotelsFor(City city)
     {
@@ -146,13 +162,9 @@ public static class SeedData
         names.Add(($"{city.Name} City Hotel", 4, "Merkezi konum, Kahvaltı dahil, Ücretsiz Wi-Fi"));
         names.Add(($"{city.Name} Hostel & Suites", 2, "Ekonomik, Ortak mutfak, Ücretsiz Wi-Fi"));
 
-        decimal basePrice = city.IsDomestic ? 1100m : 2600m;
-        if (city.Name is "İstanbul" or "Bodrum" or "Kapadokya") basePrice *= 1.4m;
-        if (city.Name is "Londra" or "Paris" or "Dubai" or "Amsterdam") basePrice *= 1.5m;
-
         foreach (var (name, stars, features) in names.Take(5))
         {
-            var price = basePrice * (0.45m + stars * 0.38m) * (decimal)(0.85 + rnd.NextDouble() * 0.3);
+            var price = PriceLevel(city, stars) * (decimal)(0.85 + rnd.NextDouble() * 0.3);
             yield return new Hotel
             {
                 CityId = city.Id,

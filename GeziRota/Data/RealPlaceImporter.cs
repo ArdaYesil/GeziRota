@@ -1,0 +1,73 @@
+using System.Reflection;
+using System.Text.Json;
+using GeziRota.Models;
+using Microsoft.Data.Sqlite;
+
+namespace GeziRota.Data;
+
+/// <summary>
+/// OpenStreetMap'ten alınmış gerçek otelleri ve gezilecek yerleri veritabanına aktarır; her şehir bir kez eklenir.
+/// Veri uygulamanın içinde (Data/osm.json) gelir; internet gerekmez. © OpenStreetMap katkıcıları, ODbL.
+/// OpenStreetMap'te fiyat bulunmadığı için gecelik fiyat yıldız ve şehre göre tahmin edilir; puan uydurulmaz.
+/// </summary>
+internal static class RealPlaceImporter
+{
+    public static void ImportMissing(SqliteConnection con)
+    {
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("GeziRota.osm.json")
+            ?? throw new InvalidOperationException("osm.json uygulamanın içinde bulunamadı.");
+        using var doc = JsonDocument.Parse(stream);
+
+        using var tx = con.BeginTransaction();
+        var cities = new Dictionary<string, City>();
+        using (var cmd = con.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            // Yalnızca gerçek verisi henüz eklenmemiş şehirler; dosyaya sonradan eklenen şehirler de böyle aktarılır
+            cmd.CommandText = """
+                SELECT Id, Name, Country FROM Cities c
+                WHERE NOT EXISTS (SELECT 1 FROM Places p WHERE p.CityId = c.Id)
+                  AND NOT EXISTS (SELECT 1 FROM Hotels h WHERE h.CityId = c.Id AND h.Source = $real)
+                """;
+            cmd.Parameters.AddWithValue("$real", Hotel.RealSource);
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) cities[r.GetString(1)] = new City { Id = r.GetInt32(0), Name = r.GetString(1), Country = r.GetString(2) };
+        }
+
+        using var hotel = Insert(con, tx,
+            "INSERT INTO Hotels(CityId,Name,Stars,PricePerNight,Rating,Features,Source,Lat,Lon) VALUES($c,$n,$s,$p,0,$f,$src,$lat,$lon)",
+            "$c", "$n", "$s", "$p", "$f", "$src", "$lat", "$lon");
+        using var place = Insert(con, tx,
+            "INSERT INTO Places(CityId,Name,Kind,Lat,Lon) VALUES($c,$n,$k,$lat,$lon)", "$c", "$n", "$k", "$lat", "$lon");
+
+        foreach (var entry in doc.RootElement.EnumerateObject())
+        {
+            if (!cities.TryGetValue(entry.Name, out var city)) continue;
+            foreach (var h in entry.Value.GetProperty("hotels").EnumerateArray())
+            {
+                var name = h[0].GetString()!;
+                var stars = h[1].GetInt32();
+                Run(hotel, city.Id, name, stars, (double)SeedData.EstimatePrice(city, stars, name), h[2].GetString()!,
+                    Hotel.RealSource, h[3].GetDouble(), h[4].GetDouble());
+            }
+            foreach (var p in entry.Value.GetProperty("places").EnumerateArray())
+                Run(place, city.Id, p[0].GetString()!, p[1].GetString()!, p[2].GetDouble(), p[3].GetDouble());
+        }
+        tx.Commit();
+    }
+
+    private static SqliteCommand Insert(SqliteConnection con, SqliteTransaction tx, string sql, params string[] names)
+    {
+        var cmd = con.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = sql;
+        foreach (var n in names) cmd.Parameters.Add(new SqliteParameter { ParameterName = n });
+        return cmd;
+    }
+
+    private static void Run(SqliteCommand cmd, params object[] values)
+    {
+        for (var i = 0; i < values.Length; i++) cmd.Parameters[i].Value = values[i];
+        cmd.ExecuteNonQuery();
+    }
+}

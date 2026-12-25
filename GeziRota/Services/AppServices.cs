@@ -12,6 +12,7 @@ public static class AppServices
     public static ITripRepository Trips { get; private set; } = null!;
     public static IFlightProvider Flights { get; private set; } = null!;
     public static IHotelRepository Hotels { get; private set; } = null!;
+    public static IPlaceRepository Places { get; private set; } = null!;
     public static IBookingRepository Bookings { get; private set; } = null!;
     public static IPlanRepository Plans { get; private set; } = null!;
     public static IAuthService Auth { get; private set; } = null!;
@@ -31,6 +32,7 @@ public static class AppServices
         Flights = new IgnavFlightProvider(() => AppSettings.Current.FlightApiKey);
         Trips = new TripRepository(cities, Flights);
         Hotels = new HotelRepository();
+        Places = new PlaceRepository();
         Bookings = new BookingRepository();
         Plans = new PlanRepository();
         var users = new UserRepository();
@@ -44,6 +46,6 @@ public static class AppServices
         // Önce Claude denenir, olmazsa çevrimdışı motor devreye girer
         Recommender = new RecommendationEngine(
             primary: new ClaudeRecommendationService(cities),
-            fallback: new OfflineRecommendationService(cities));
+            fallback: new OfflineRecommendationService(cities, Places));
     }
 }

@@ -92,10 +92,31 @@ public class Hotel
     public double Rating { get; set; }
     public string Features { get; set; } = "";
 
+    /// <summary>Gerçek otellerin kaynağı.</summary>
+    public const string RealSource = "OpenStreetMap";
+    public string Source { get; set; } = "Örnek";
+    public bool IsReal => Source == RealSource;
+    public double? Lat { get; set; }
+    public double? Lon { get; set; }
+
+    /// <summary>Yıldızı bilinmeyen otelde boş kalır.</summary>
     public string StarText => new string('★', Stars);
+    /// <summary>Paket seçimindeki sıralama puanı: puan yoksa yıldızdan, o da yoksa ortalama kabul edilir.</summary>
+    public double Score => Rating > 0 ? Rating : 6.8 + (Stars == 0 ? 2.5 : Stars) * 0.4;
     // Arama sırasında doldurulur
     public int Nights { get; set; }
     public decimal TotalPrice { get; set; }
+}
+
+/// <summary>Bir şehirdeki gezilecek yer (müze, kale, cami, seyir noktası...).</summary>
+public class Place
+{
+    public int Id { get; set; }
+    public int CityId { get; set; }
+    public string Name { get; set; } = "";
+    public string Kind { get; set; } = "";
+    public double Lat { get; set; }
+    public double Lon { get; set; }
 }
 
 public class Booking

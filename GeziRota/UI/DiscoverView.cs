@@ -39,6 +39,10 @@ public class DiscoverView : XtraUserControl
     private readonly GridView _tripView;
     private readonly GridControl _hotelGrid;
     private readonly GridView _hotelView;
+    private readonly LabelControl _hotelFooter = OsmFooter("");
+    private readonly GridControl _placeGrid;
+    private readonly GridView _placeView;
+    private readonly XtraTabPage _tabPlaces = new() { Text = "📍 Gezilecek yerler" };
     private readonly XtraTabPage _tabPackage = new() { Text = "🎁 Paket" };
     private readonly XtraTabPage _tabPlan = new() { Text = "🗺 Gezi planı" };
     private readonly XtraTabPage _tabTrips = new() { Text = "🎫 Biletler" };
@@ -175,11 +179,11 @@ public class DiscoverView : XtraUserControl
 
         (_hotelGrid, _hotelView) = Ui.CreateGrid();
         Ui.Col(_hotelView, nameof(Hotel.Name), "Otel", 220).AppearanceCell.FontStyleDelta = FontStyle.Bold;
-        Ui.Col(_hotelView, nameof(Hotel.StarText), "Yıldız", 75);
-        Ui.Col(_hotelView, nameof(Hotel.Rating), "Puan", 50, "0.0");
-        Ui.Col(_hotelView, nameof(Hotel.Features), "Özellikler", 280);
-        Ui.Col(_hotelView, nameof(Hotel.PricePerNight), "Gecelik", 85, Ui.Money);
-        Ui.Col(_hotelView, nameof(Hotel.Nights), "Gece", 45);
+        Ui.Col(_hotelView, nameof(Hotel.StarText), "Yıldız", 100);
+        Ui.RatingCol(_hotelView, 50);
+        Ui.Col(_hotelView, nameof(Hotel.Features), "Özellik / adres", 280);
+        Ui.Col(_hotelView, nameof(Hotel.PricePerNight), "Tahmini gecelik", 140, Ui.Money);
+        Ui.Col(_hotelView, nameof(Hotel.Nights), "Gece", 60);
         Ui.Col(_hotelView, nameof(Hotel.TotalPrice), "Toplam", 95, Ui.Money).AppearanceCell.FontStyleDelta = FontStyle.Bold;
         Ui.AddActionColumn<Hotel>(_hotelGrid, _hotelView, "Rezerve Et", h =>
         {
@@ -188,8 +192,19 @@ public class DiscoverView : XtraUserControl
         });
         Ui.EmptyText(_hotelView, "Önce bir öneri al; seçilen yerdeki oteller burada listelenir.");
         _tabHotels.Controls.Add(_hotelGrid);
+        _tabHotels.Controls.Add(_hotelFooter);
 
-        _tabs.TabPages.AddRange([_tabPackage, _tabPlan, _tabTrips, _tabHotels]);
+        (_placeGrid, _placeView) = Ui.CreateGrid();
+        Ui.Col(_placeView, nameof(Place.Name), "Yer", 320).AppearanceCell.FontStyleDelta = FontStyle.Bold;
+        Ui.Col(_placeView, nameof(Place.Kind), "Tür", 160);
+        Ui.AddActionColumn<Place>(_placeGrid, _placeView, "Haritada Gör", p => Ui.OpenMap(p.Lat, p.Lon), Theme.Primary);
+        Ui.EmptyText(_placeView, () => _current == null
+            ? "Önce bir öneri al; seçilen şehrin gezilecek yerleri burada listelenir."
+            : "Bu şehir için gezilecek yer listesi henüz yok. Öne çıkan yerler Paket ve Gezi planı sekmelerinde.");
+        _tabPlaces.Controls.Add(_placeGrid);
+        _tabPlaces.Controls.Add(OsmFooter("Yer bilgileri: © OpenStreetMap katkıcıları (ODbL)"));
+
+        _tabs.TabPages.AddRange([_tabPackage, _tabPlan, _tabPlaces, _tabTrips, _tabHotels]);
 
         _cardsPanel = new PanelControl { Dock = DockStyle.Top, Height = Theme.Px(CardsHeight), BorderStyle = BorderStyles.NoBorder, Padding = Theme.Px(12, 0, 24, 12) };
         Theme.Back(_cardsPanel, Theme.Background);
@@ -297,6 +312,19 @@ public class DiscoverView : XtraUserControl
         finally { SetBusy(false); }
     }
 
+    /// <summary>Paket kartında otelin altındaki satır: puan (varsa) ve özellikler.</summary>
+    private static string HotelInfo(Hotel h) => string.Join(" · ",
+        new[] { h.Rating > 0 ? $"Puan {h.Rating:0.0}" : "", h.Features, h.IsReal ? "Gerçek otel" : "" }.Where(s => s != ""));
+
+    /// <summary>Tablonun altındaki gri kaynak satırı.</summary>
+    private static LabelControl OsmFooter(string text)
+    {
+        var l = new LabelControl { Text = text, Dock = DockStyle.Bottom, AutoSizeMode = LabelAutoSizeMode.None, Height = Theme.Px(30), Padding = Theme.Px(12, 0, 0, 0) };
+        l.Appearance.ForeColor = Theme.Muted;
+        l.Appearance.Options.UseForeColor = true;
+        return l;
+    }
+
     private void SetBusy(bool busy)
     {
         _btnAi.Enabled = _btnRandom.Enabled = !busy;
@@ -399,6 +427,7 @@ public class DiscoverView : XtraUserControl
         {
             _tripGrid.DataSource = null;
             _hotelGrid.DataSource = null;
+            _placeGrid.DataSource = null;
             _planMemo.Text = "";
             return;
         }
@@ -416,6 +445,8 @@ public class DiscoverView : XtraUserControl
 
         _tripGrid.DataSource = outTrips.Concat(backTrips).ToList();
         _hotelGrid.DataSource = hotels;
+        _hotelFooter.Text = Ui.HotelNotice(hotels);
+        _placeGrid.DataSource = AppServices.Places.GetByCity(city.Id);
         _planMemo.Text = rec.PlanText().Replace("\n", Environment.NewLine);
 
         _package = AppServices.Packages.Suggest(req, outTrips, backTrips, hotels);
@@ -446,9 +477,9 @@ public class DiscoverView : XtraUserControl
         if (h == null) sb.Append("<div class='line bad'>Bu tarihlerde uygun otel bulunamadı.</div>");
         else
             sb.Append($"<div class='line'><b>{H(h.Name)}</b> {h.StarText}</div>")
-              .Append($"<div class='line muted'>Puan {h.Rating:0.0} · {H(h.Features)}</div>")
+              .Append($"<div class='line muted'>{H(HotelInfo(h))}</div>")
               .Append($"<div class='line muted'>{req.Start:dd.MM} – {req.End:dd.MM.yyyy} · {h.Nights} gece · {rooms} oda</div>")
-              .Append($"<div class='line price'>{h.TotalPrice:#,##0} ₺</div>");
+              .Append($"<div class='line price'>{h.TotalPrice:#,##0} ₺{(h.IsReal ? " <span class='muted'>(tahmini)</span>" : "")}</div>");
         sb.Append("</div></div>");
 
         var total = (o?.Price ?? 0) * req.People + (b?.Price ?? 0) * req.People + (h?.TotalPrice ?? 0);

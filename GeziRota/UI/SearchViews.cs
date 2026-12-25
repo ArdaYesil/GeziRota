@@ -255,6 +255,7 @@ public class HotelSearchView : XtraUserControl
     private readonly SpinEdit _people = new() { Width = Theme.Px(70) };
     private readonly GridControl _grid;
     private readonly GridView _view;
+    private readonly Action<string?> _setNotice;
 
     public HotelSearchView()
     {
@@ -274,25 +275,35 @@ public class HotelSearchView : XtraUserControl
         (_grid, _view) = Ui.CreateGrid();
         Ui.Col(_view, nameof(Hotel.CityName), "Şehir", 100);
         Ui.Col(_view, nameof(Hotel.Name), "Otel", 230).AppearanceCell.FontStyleDelta = FontStyle.Bold;
-        Ui.Col(_view, nameof(Hotel.StarText), "Yıldız", 75).AppearanceCell.ForeColor = Color.FromArgb(214, 150, 0);
-        Ui.Col(_view, nameof(Hotel.Rating), "Puan", 55, "0.0");
-        Ui.Col(_view, nameof(Hotel.Features), "Özellikler", 300);
-        Ui.Col(_view, nameof(Hotel.PricePerNight), "Gecelik", 90, Ui.Money);
+        Ui.Col(_view, nameof(Hotel.StarText), "Yıldız", 100).AppearanceCell.ForeColor = Color.FromArgb(214, 150, 0);
+        Ui.RatingCol(_view, 55);
+        Ui.Col(_view, nameof(Hotel.Features), "Özellik / adres", 300);
+        Ui.Col(_view, nameof(Hotel.PricePerNight), "Tahmini gecelik", 140, Ui.Money);
         Ui.Col(_view, nameof(Hotel.Nights), "Gece", 50);
         Ui.Col(_view, nameof(Hotel.TotalPrice), "Toplam", 100, Ui.Money).AppearanceCell.FontStyleDelta = FontStyle.Bold;
         Ui.AddActionColumn<Hotel>(_grid, _view, "Rezerve Et", h =>
             CheckoutView.Buy(FindForm(), new CartItem { Hotel = h, CheckIn = _in.DateTime.Date, CheckOut = _out.DateTime.Date, People = (int)_people.Value }));
+        Ui.AddActionColumn<Hotel>(_grid, _view, "Haritada Gör", h =>
+        {
+            if (h is { Lat: { } lat, Lon: { } lon }) Ui.OpenMap(lat, lon);
+            else Ui.Info(FindForm(), "Bu örnek otelin konumu yok.");
+        }, Theme.Primary);
         Ui.EmptyText(_view, "Şehri ve tarihleri seçip \"Otel Ara\"ya bas.");
 
+        (var notice, _setNotice) = Ui.NoticeBar();
+        _setNotice(null);
         Controls.Add(Ui.Card(_grid));
+        Controls.Add(notice);
         Controls.Add(bar);
-        Controls.Add(Ui.Header("🏨 Otel Ara", "Yıldız, puan ve fiyata göre otelleri karşılaştır."));
+        Controls.Add(Ui.Header("🏨 Otel Ara", "Yıldız, özellik ve fiyata göre otelleri karşılaştır."));
     }
 
     private void Search()
     {
         if (_city.EditValue == null) { Ui.Warn(FindForm(), "Şehir seç."); return; }
         if (_out.DateTime.Date <= _in.DateTime.Date) { Ui.Warn(FindForm(), "Çıkış tarihi girişten sonra olmalı."); return; }
-        _grid.DataSource = AppServices.Hotels.Search(Convert.ToInt32(_city.EditValue), _in.DateTime, _out.DateTime, (int)_people.Value);
+        var hotels = AppServices.Hotels.Search(Convert.ToInt32(_city.EditValue), _in.DateTime, _out.DateTime, (int)_people.Value);
+        _grid.DataSource = hotels;
+        _setNotice("ℹ     " + Ui.HotelNotice(hotels));
     }
 }

@@ -93,6 +93,25 @@ public static class Ui
         };
     }
 
+    /// <summary>Listelenen otellerin kaynağı: gerçek (OpenStreetMap) ya da örnek.</summary>
+    public static string HotelNotice(List<Hotel> hotels) => hotels.Any(h => h.IsReal)
+        ? "Otel adları ve konumları gerçektir, fiyatlar tahminidir. © OpenStreetMap katkıcıları (ODbL)"
+        : "Bu şehirde örnek oteller gösteriliyor; adlar ve fiyatlar gerçek değildir.";
+
+    /// <summary>Puan sütunu; gerçek otellerin puanı bilinmediği için listede puanlı otel yoksa gizlenir.</summary>
+    public static void RatingCol(GridView view, int width)
+    {
+        var col = Col(view, nameof(Hotel.Rating), "Puan", width, "0.0");
+        var index = col.VisibleIndex;
+        view.DataSourceChanged += (_, _) =>
+            col.VisibleIndex = view.GridControl.DataSource is List<Hotel> hotels && hotels.All(h => h.Rating <= 0) ? -1 : index;
+    }
+
+    /// <summary>Konumu tarayıcıda OpenStreetMap üzerinde açar.</summary>
+    public static void OpenMap(double lat, double lon) =>
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(FormattableString.Invariant(
+            $"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=17/{lat}/{lon}")) { UseShellExecute = true });
+
     /// <summary>Uçuş verisinin durumu: gerçek veri alınamadıysa nedeni, anahtar yoksa bilgi notu; sorun yoksa null.</summary>
     public static string? FlightNotice(string? lastNotice) =>
         lastNotice ?? (AppServices.Flights.IsConfigured ? null

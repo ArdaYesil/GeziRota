@@ -80,6 +80,13 @@ public static class Database
                 Title TEXT NOT NULL, CityId INTEGER NOT NULL REFERENCES Cities(Id),
                 StartDate TEXT NOT NULL, EndDate TEXT NOT NULL,
                 PlanText TEXT NOT NULL, CreatedAt TEXT NOT NULL);
+
+            CREATE TABLE IF NOT EXISTS Places(
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                CityId INTEGER NOT NULL REFERENCES Cities(Id),
+                Name TEXT NOT NULL, Kind TEXT NOT NULL, Lat REAL NOT NULL, Lon REAL NOT NULL);
+            CREATE INDEX IF NOT EXISTS IX_Places_City ON Places(CityId);
+            CREATE INDEX IF NOT EXISTS IX_Hotels_City ON Hotels(CityId);
             """);
 
         // Sonradan eklenen sütunlar: eski veritabanları da açılırken güncellenir
@@ -88,11 +95,16 @@ public static class Database
         // Admin yetkisi (yalnızca veritabanından ya da admin panelinden verilir) ve seferin durumu (Aktif / İptal)
         AddColumnIfMissing(con, "Users", "IsAdmin", "INTEGER NOT NULL DEFAULT 0");
         AddColumnIfMissing(con, "Trips", "Status", "TEXT NOT NULL DEFAULT 'Aktif'");
+        // Otelin kaynağı (Örnek / OpenStreetMap) ve konumu
+        AddColumnIfMissing(con, "Hotels", "Source", "TEXT NOT NULL DEFAULT 'Örnek'");
+        AddColumnIfMissing(con, "Hotels", "Lat", "REAL NULL");
+        AddColumnIfMissing(con, "Hotels", "Lon", "REAL NULL");
 
         using var cmd = con.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM Cities";
         if (Convert.ToInt32(cmd.ExecuteScalar()) == 0)
             Seed(con);
+        RealPlaceImporter.ImportMissing(con);
     }
 
     private static void AddColumnIfMissing(SqliteConnection con, string table, string column, string definition)

@@ -6,7 +6,7 @@ namespace GeziRota.Services;
 /// İnternet / API anahtarı yokken devreye giren kural tabanlı öneri motoru.
 /// İlgi alanı, mevsim, mesafe ve bütçeye göre puanlar; sürpriz modda puanlı rastgele seçer.
 /// </summary>
-public sealed class OfflineRecommendationService(ICityRepository cities) : RecommendationServiceBase(cities)
+public sealed class OfflineRecommendationService(ICityRepository cities, IPlaceRepository? places = null) : RecommendationServiceBase(cities)
 {
     public override string Name => "Çevrimdışı öneri";
 
@@ -72,7 +72,11 @@ public sealed class OfflineRecommendationService(ICityRepository cities) : Recom
         if (matching.Count > 0) reason += $" İlgi alanlarınla ({string.Join(", ", matching)}) örtüşüyor.";
         if (c.BestSeason.Contains(season)) reason += $" {season} mevsimi burayı gezmek için ideal.";
 
+        // Önce şehrin öne çıkan yerleri, uzun gezilerde ardından haritadaki diğer gerçek yerler
         var attractions = c.AttractionList.ToList();
+        foreach (var name in places?.GetByCity(c.Id).Select(p => p.Name) ?? [])
+            if (!attractions.Any(a => a.Contains(name, StringComparison.CurrentCultureIgnoreCase) || name.Contains(a, StringComparison.CurrentCultureIgnoreCase)))
+                attractions.Add(name);
         var days = Math.Min(7, req.Nights + 1);
         var plan = new List<PlanDay>();
         int idx = 0;

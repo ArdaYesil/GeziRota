@@ -41,6 +41,15 @@ düşer ve üstte sarı bir uyarı gösterir; uygulama çalışmaya devam eder. 
 - Tasarım: `IFlightProvider` arayüzü + `IgnavFlightProvider`; `TripRepository` sağlayıcıyı yapıcıdan alır,
   başka bir uçuş kaynağı eklemek için yalnızca yeni bir sınıf yazmak yeterlidir.
 
+## Otel ve gezilecek yer verisi
+
+- 12 şehrin (İstanbul, Ankara, İzmir, Antalya, Bodrum, Fethiye, Kaş, Kapadokya, Pamukkale, Trabzon, Rize, Mardin)
+  otelleri (ad, konum, varsa yıldız ve özellik) ve gezilecek yerleri **OpenStreetMap**'ten alınmıştır:
+  © [OpenStreetMap katkıcıları](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/) lisansı.
+- Veri `Data/osm.json` dosyasıyla uygulamanın içinde gelir ve ilk açılışta veritabanına aktarılır; internet gerekmez.
+- Diğer şehirlerde uygulamanın ürettiği örnek oteller gösterilir ve ekranda belirtilir.
+- OpenStreetMap'te **fiyat ve puan yoktur**: gecelik fiyat şehre ve yıldıza göre **tahmin edilir**, puan uydurulmaz.
+
 ## Ekranlar
 
 | Ekran | Ne yapar |
@@ -77,9 +86,11 @@ GeziRota/
   Program.cs                    Başlangıç: tema, servisler, AI kaydı
   Models/Models.cs              City, Trip, Hotel, Booking, TravelPlan, TripRequest (doğrulamalı) ...
   Data/Database.cs              SQLite şeması + ilk veriler
-  Data/SeedData.cs              34 şehir (22 yurt içi, 12 yurt dışı) ve otel üretimi
+  Data/SeedData.cs              34 şehir (22 yurt içi, 12 yurt dışı) ve örnek otel üretimi
+  Data/osm.json                 Gerçek otel ve gezilecek yerler (OpenStreetMap)
+  Data/RealPlaceImporter.cs     osm.json verisini veritabanına aktarır
   Data/RepositoryBase.cs        Tüm repository'lerin soyut tabanı (bağlantı, parametreli komut)
-  Data/Repositories/            City, Trip, Hotel, Booking, Plan, User repository sınıfları
+  Data/Repositories/            City, Trip, Hotel, Place, Booking, Plan, User repository sınıfları
   Services/Contracts.cs         Arayüzler: ICityRepository, IBookingRepository, IAuthService, IRecommendationService ...
   Services/AppServices.cs       Nesnelerin kurulduğu yer (composition root)
   Services/AuthService.cs       Kayıt / giriş / profil, PBKDF2-SHA256 şifre özeti

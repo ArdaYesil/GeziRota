@@ -31,13 +31,13 @@ public sealed class PackageService : IPackageService
         {
             // Bütçeden ulaşım düşülür, kalanla alınabilecek en yüksek puanlı otel
             var left = req.Budget - transport;
-            h = hotels.Where(x => x.TotalPrice <= left).OrderByDescending(x => x.Rating).ThenBy(x => x.TotalPrice).FirstOrDefault()
+            h = hotels.Where(x => x.TotalPrice <= left).OrderByDescending(x => x.Score).ThenBy(x => x.TotalPrice).FirstOrDefault()
                 ?? hotels.OrderBy(x => x.TotalPrice).FirstOrDefault();
         }
         else
         {
             // Bütçe yoksa fiyat/performans
-            h = hotels.OrderByDescending(x => x.Rating / (double)Math.Max(1, x.PricePerNight) * 1000 + x.Rating).FirstOrDefault();
+            h = hotels.OrderByDescending(x => x.Score / (double)Math.Max(1, x.PricePerNight) * 1000 + x.Score).FirstOrDefault();
         }
         return (o, b, h);
     }
