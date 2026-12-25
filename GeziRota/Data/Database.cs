@@ -70,6 +70,9 @@ public static class Database
                 People INTEGER NOT NULL, Seats TEXT NULL,
                 TotalPrice REAL NOT NULL, Status TEXT NOT NULL,
                 PackageCode TEXT NULL, CreatedAt TEXT NOT NULL);
+            -- Dolu koltuk sayısı ve kullanıcının rezervasyonları tüm tablo taranmadan bulunsun
+            CREATE INDEX IF NOT EXISTS IX_Bookings_Trip ON Bookings(TripId);
+            CREATE INDEX IF NOT EXISTS IX_Bookings_User ON Bookings(UserId);
 
             CREATE TABLE IF NOT EXISTS Plans(
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,

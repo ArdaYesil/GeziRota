@@ -27,6 +27,8 @@ public interface ITripRepository
     List<Trip> AdminSearch(int? fromId, int? toId, DateTime? day, string? type);
     void UpdatePrice(int tripId, decimal price);
     int CancelTrip(int tripId);
+    /// <summary>Bugünden sonraki iptal edilmiş seferlerin sayısı.</summary>
+    int CountCancelled();
 }
 
 /// <summary>
@@ -121,6 +123,8 @@ public interface IAdminService
     void CancelBooking(int bookingId);
     List<User> GetUsers();
     void SetAdmin(int userId, bool isAdmin);
+    /// <summary>Kullanıcıya rastgele geçici şifre verir ve bir kez döndürür; veritabanına yalnızca özeti yazılır.</summary>
+    string ResetPassword(int userId);
 }
 
 /// <summary>Gezi önerisi üreten motor. Claude ve çevrimdışı motor bu arayüzü uygular.</summary>

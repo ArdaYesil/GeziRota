@@ -3,6 +3,7 @@ using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
+using DevExpress.XtraLayout;
 using DevExpress.XtraTab;
 using GeziRota.Models;
 using GeziRota.Services;
@@ -31,6 +32,10 @@ public class AdminView : AccountViewBase
     private readonly GridView _bookingView;
     private readonly GridControl _userGrid;
     private readonly GridView _userView;
+    private readonly LabelControl _userInfo = new() { AllowHtmlString = true, AutoSizeMode = LabelAutoSizeMode.Vertical };
+    private readonly TextEdit _tempPassword = new();
+    private readonly FormFeedback _userFeedback = new();
+    private readonly SimpleButton _resetButton;
 
     public AdminView() : base("🛡 Admin Paneli", "Seferleri, rezervasyonları ve kullanıcı yetkilerini yönet. Bu sayfayı yalnızca adminler görür.")
     {
@@ -122,15 +127,48 @@ public class AdminView : AccountViewBase
             }
         };
 
+        _userView.OptionsFind.AlwaysVisible = true;
+        _userView.OptionsFind.FindNullPrompt = "Ad ya da e-posta ara";
+        _userView.OptionsFind.ShowCloseButton = false;
+        _userView.OptionsFind.ShowFindButton = false;   // yazdıkça arar
+        _userView.OptionsFind.FindMode = FindMode.Always;
+        _userView.FocusedRowObjectChanged += (_, _) => ShowUser();
+        _resetButton = Ui.Button("🔑  Geçici Şifre Oluştur", (_, _) => ResetPassword(), true);
+
         var usersPage = new XtraTabPage { Text = "👥 Kullanıcılar" };
         var usersHost = Host();
         usersHost.Controls.Add(Ui.Card(_userGrid, Padding.Empty));
+        usersHost.Controls.Add(UserCard());
         usersPage.Controls.Add(usersHost);
 
         _tabs.TabPages.AddRange([tripsPage, bookingsPage, usersPage]);
         Content.Controls.Add(_tabs);
         Content.Controls.Add(_denied);
         Content.Controls.Add(_stats);
+    }
+
+    /// <summary>Kullanıcılar sekmesinin sağındaki kart: seçilen kullanıcının bilgileri ve şifre sıfırlama.</summary>
+    private Control UserCard()
+    {
+        _tempPassword.Properties.ReadOnly = true;
+        _tempPassword.Properties.NullValuePrompt = "Oluşturulunca burada görünür";
+
+        var lc = new LayoutControl { Dock = DockStyle.Fill };
+        lc.Root.GroupBordersVisible = false;
+        lc.Root.AddItem("", _userInfo).TextVisible = false;
+        lc.Root.AddItem("Geçici şifre", _tempPassword).TextLocation = DevExpress.Utils.Locations.Top;
+        _userFeedback.Attach(lc);
+        var item = lc.Root.AddItem("", _resetButton);
+        item.TextVisible = false;
+        item.SizeConstraintsType = SizeConstraintsType.Custom;
+        item.MinSize = new Size(100, 40);
+        item.MaxSize = new Size(0, 40);
+        lc.Root.AddItem(new EmptySpaceItem());
+
+        var card = Ui.Card(lc, Theme.Px(12, 0, 0, 0));
+        card.Dock = DockStyle.Right;
+        card.Width = Theme.Px(340);
+        return card;
     }
 
     private static LookUpEdit CityFilter()
@@ -208,7 +246,34 @@ public class AdminView : AccountViewBase
     });
 
     private void LoadBookings() => Run(() => _bookingGrid.DataSource = AppServices.Admin.GetAllBookings());
-    private void LoadUsers() => Run(() => _userGrid.DataSource = AppServices.Admin.GetUsers());
+
+    private void LoadUsers() => Run(() =>
+    {
+        var selected = (_userView.GetFocusedRow() as User)?.Id;
+        _userGrid.DataSource = AppServices.Admin.GetUsers();
+        // Liste yenilenince seçili kullanıcı değişmesin
+        for (var i = 0; selected != null && i < _userView.RowCount; i++)
+            if (_userView.GetRow(i) is User u && u.Id == selected) { _userView.FocusedRowHandle = i; break; }
+        ShowUser();
+    });
+
+    private void ShowUser()
+    {
+        _tempPassword.Text = "";
+        _userFeedback.Clear();
+        var u = _userView.GetFocusedRow() as User;
+        _resetButton.Enabled = u != null && u.Id != AppServices.Auth.CurrentUser?.Id;
+        if (u == null) { _userInfo.Text = "Bilgilerini görmek için bir kullanıcı seç."; return; }
+
+        static string H(string s) => s.Replace("<", "&lt;").Replace(">", "&gt;");
+        string Line(string label, string value) => $"<br><br><color={Theme.Hex(Theme.Muted)}>{label}</color><br>{value}";
+        _userInfo.Text = $"<size=13><b>{H(u.FullName)}</b></size>" +
+            Line("E-posta", H(u.Email)) +
+            Line("Yetki", u.Role) +
+            Line("Kayıt tarihi", $"{u.CreatedAt:dd.MM.yyyy HH:mm}") +
+            Line("Aktif rezervasyon", $"{u.BookingCount} adet · {u.TotalSpent:#,##0} ₺") +
+            Line("Şifre", "Gizli. Şifreler okunabilir biçimde saklanmaz; kullanıcı şifresini unutursa geçici şifre oluştur.");
+    }
 
     private void RefreshAll()
     {
@@ -271,6 +336,18 @@ public class AdminView : AccountViewBase
         {
             AppServices.Admin.CancelBooking(b.Id);
             RefreshAll();
+        });
+    }
+
+    private void ResetPassword()
+    {
+        if (_userView.GetFocusedRow() is not User u) return;
+        if (XtraMessageBox.Show(FindForm(), $"{u.FullName} ({u.Email}) için geçici şifre oluşturulsun mu?\nEski şifresi artık çalışmaz.",
+                "Şifre Sıfırla", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        Run(() =>
+        {
+            _tempPassword.Text = AppServices.Admin.ResetPassword(u.Id);
+            _userFeedback.Success("Geçici şifre hazır", "Kullanıcıya ilet; girişten sonra Hesabım sayfasından değiştirsin. Başka satıra geçince bir daha gösterilmez.");
         });
     }
 

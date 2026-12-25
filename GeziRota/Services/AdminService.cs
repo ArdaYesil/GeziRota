@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using GeziRota.Models;
 
 namespace GeziRota.Services;
@@ -22,9 +23,8 @@ public sealed class AdminService(IAuthService auth, ITripRepository trips, IBook
         RequireAdmin();
         var all = bookings.GetAll();
         var active = all.Where(b => !b.IsCancelled).ToList();
-        var cancelledTrips = trips.AdminSearch(null, null, null, null).Count(t => t.IsCancelled);
         return new AdminStats(users.GetAll().Count, active.Count, active.Sum(b => b.TotalPrice),
-            active.Count(b => b.IsTicket && b.IsUpcoming), cancelledTrips);
+            active.Count(b => b.IsTicket && b.IsUpcoming), trips.CountCancelled());
     }
 
     public List<Trip> SearchTrips(int? fromId, int? toId, DateTime? day, string? type)
@@ -73,5 +73,25 @@ public sealed class AdminService(IAuthService auth, ITripRepository trips, IBook
         if (!isAdmin && userId == auth.CurrentUser!.Id)
             throw new InvalidOperationException("Kendi admin yetkini kaldıramazsın (panelde admin kalmayabilir).");
         users.SetAdmin(userId, isAdmin);
+    }
+
+    public string ResetPassword(int userId)
+    {
+        RequireAdmin();
+        if (userId == auth.CurrentUser!.Id)
+            throw new InvalidOperationException("Kendi şifreni Hesabım sayfasından değiştirebilirsin.");
+        if (users.GetPassword(userId) == null) throw new InvalidOperationException("Kullanıcı bulunamadı.");
+        var password = NewTemporaryPassword();
+        users.UpdatePassword(userId, PasswordHash.Create(password));
+        return password;
+    }
+
+    /// <summary>Şifre kurallarına uyan (harf + rakam) 10 karakter; karışan karakterler (0/O, 1/l) kullanılmaz.</summary>
+    private static string NewTemporaryPassword()
+    {
+        string password;
+        do password = RandomNumberGenerator.GetString("abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789", 10);
+        while (!password.Any(char.IsLetter) || !password.Any(char.IsDigit));
+        return password;
     }
 }

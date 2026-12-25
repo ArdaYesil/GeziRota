@@ -49,7 +49,7 @@ düşer ve üstte sarı bir uyarı gösterir; uygulama çalışmaya devam eder. 
 | Bilet Ara | Üstteki **Uçak / Otobüs / Tren** düğmeleriyle sefer arama ve satın alma; uçakta **tek yön** ya da **gidiş-dönüş** |
 | Otel Ara | Şehir ve tarihe göre otel arama, rezervasyon |
 | AI Asistan | DevExpress **AIChatControl** + Claude ile sohbet |
-| Admin Paneli | Yalnızca **admin yetkisi** olanlara görünür: seferleri filtreleme, **fiyat güncelleme**, **sefer iptali** (o seferin biletleri de iptal olur), tüm rezervasyonlar, kullanıcılara yetki verme / kaldırma, Excel / PDF |
+| Admin Paneli | Yalnızca **admin yetkisi** olanlara görünür: seferleri filtreleme, **fiyat güncelleme**, **sefer iptali** (o seferin biletleri de iptal olur), tüm rezervasyonlar, kullanıcı bilgileri ve arama, **geçici şifre oluşturma** (şifreler özet olarak saklanır, admin de göremez), yetki verme / kaldırma, Excel / PDF |
 | Ödeme | "Satın Al" deyince açılan sayfa (giriş gerekir): adımlar (Sepet → Ödeme → Onay), sipariş özeti, kart / havale seçimi, yazdıkça dolan kart önizlemesi, kart numarası (Luhn), son kullanma ve CVV kontrolü, numaranın yalnızca ilk 4 ve son 4 hanesi görünür, taksit sayısına göre artan taksit bedeli; onayda rezervasyon kodu. **Demo ödeme:** gerçek ödeme alınmaz, kart bilgisi saklanmaz |
 | Giriş Yap / Kayıt Ol | Misafirin menüsünde görünür; ana pencerede tam ekran sayfa olarak açılır |
 | Hesabım | Profil kartı, gezi özeti (yaklaşan sefer, rezervasyon, plan, toplam harcama), sıradaki sefer; ad soyad / e-posta güncelleme ve şifre değiştirme aynı sayfada (giriş gerekir) |

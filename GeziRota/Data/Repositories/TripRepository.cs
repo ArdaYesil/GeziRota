@@ -106,6 +106,10 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
         return affected;
     }
 
+    /// <summary>Listeden değil doğrudan sayılır; <see cref="AdminSearch"/> en çok 500 sefer getirdiği için eksik kalırdı.</summary>
+    public int CountCancelled() => Convert.ToInt32(Scalar(
+        "SELECT COUNT(*) FROM Trips WHERE Status='İptal' AND DepartTime >= $d", ("$d", ToDb(DateTime.Today))));
+
     private void EnsureTrips(int fromId, int toId, DateTime day)
     {
         var dayKey = day.ToString("yyyy-MM-dd");
