@@ -1,31 +1,27 @@
+using System.Runtime.CompilerServices;
 using System.Text;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-using Anthropic;
-using Anthropic.Models.Beta.Messages;
-using GeziRota.Models;
 using Microsoft.Extensions.AI;
 
 namespace GeziRota.Services;
 
 /// <summary>
 /// Gömülü yapay zekânın ortak ayarları (model, istemci) ve DevExpress AI sohbet asistanı.
-/// Gezi önerisi için bkz. <see cref="ClaudeRecommendationService"/>.
+/// Gezi önerisi için bkz. <see cref="GeminiRecommendationService"/>.
 /// </summary>
 public static class AiService
 {
-    public const string Model = "claude-opus-5-5";
+    public const string Model = "gemini-3.8-flash";
+    /// <summary>Asıl model yoğunken kullanılan hızlı model.</summary>
+    public const string FastModel = "gemini-3.5-flash-lite";
 
-    /// <summary>Ayarlarda anahtar varsa onu, yoksa ortam değişkeni / `ant auth login` profilini kullanır.</summary>
-    public static AnthropicClient CreateClient()
-    {
-        var key = AppSettings.Current.ApiKey;
-        return string.IsNullOrWhiteSpace(key) ? new AnthropicClient() : new AnthropicClient { ApiKey = key.Trim() };
-    }
+    /// <summary>Ayarlarda anahtar varsa onu, yoksa GEMINI_API_KEY ortam değişkenini kullanır.</summary>
+    private static string ApiKey => string.IsNullOrWhiteSpace(AppSettings.Current.ApiKey)
+        ? Environment.GetEnvironmentVariable("GEMINI_API_KEY") ?? ""
+        : AppSettings.Current.ApiKey;
 
-    public static bool HasExplicitKey =>
-        !string.IsNullOrWhiteSpace(AppSettings.Current.ApiKey) ||
-        !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY"));
+    public static bool HasKey => !string.IsNullOrWhiteSpace(ApiKey);
+
+    public static GeminiClient CreateClient() => new(() => ApiKey, Model, FastModel);
 
     // ------------------------------------------------------------------ Sohbet asistanı
 
@@ -45,41 +41,51 @@ public static class AiService
         return sb.ToString();
     }
 
-    /// <summary>DevExpress AIChatControl için IChatClient (Claude) – sistem mesajını kendisi ekler.</summary>
-    public static IChatClient CreateChatClient() => new ClaudeChatClient(ChatSystemPrompt());
+    /// <summary>DevExpress AIChatControl için IChatClient (Gemini) – sistem mesajını kendisi ekler.</summary>
+    public static IChatClient CreateChatClient() => new GeminiChatClient(CreateClient(), ChatSystemPrompt());
 
     /// <summary>
-    /// Her istekte güncel ayarlardaki anahtarla Claude istemcisi kurar; böylece Ayarlar'da anahtar
-    /// değişince sohbet yeniden başlatmadan yeni anahtarı kullanır.
+    /// Gemini'yi DevExpress'in beklediği <see cref="IChatClient"/> arayüzüne uyarlar.
+    /// Hata olursa sohbet bozulmasın diye açıklama, cevap balonunda gösterilir.
     /// </summary>
-    private sealed class ClaudeChatClient(string systemPrompt) : IChatClient
+    private sealed class GeminiChatClient(GeminiClient client, string systemPrompt) : IChatClient
     {
-        private static IChatClient Inner() => CreateClient().AsIChatClient(Model);
+        private const int DefaultMaxTokens = 8000;
 
-        public object? GetService(System.Type serviceType, object? serviceKey = null) =>
+        public object? GetService(Type serviceType, object? serviceKey = null) =>
             serviceType.IsInstanceOfType(this) ? this : null;
 
         public void Dispose() { }
 
-        private IEnumerable<ChatMessage> WithSystem(IEnumerable<ChatMessage> messages)
+        private string SystemText(List<ChatMessage> messages) => string.Join("\n",
+            messages.Where(m => m.Role == ChatRole.System).Select(m => m.Text).Prepend(systemPrompt));
+
+        private static List<GeminiMessage> Convert(List<ChatMessage> messages) => messages
+            .Where(m => (m.Role == ChatRole.User || m.Role == ChatRole.Assistant) && !string.IsNullOrWhiteSpace(m.Text))
+            .Select(m => new GeminiMessage(m.Role == ChatRole.User ? "user" : "model", m.Text))
+            .ToList();
+
+        public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+            await GetStreamingResponseAsync(messages, options, cancellationToken).ToChatResponseAsync(cancellationToken);
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             var list = messages.ToList();
-            if (!list.Any(m => m.Role == ChatRole.System))
-                list.Insert(0, new ChatMessage(ChatRole.System, systemPrompt));
-            return list;
+            await using var parts = client.StreamAsync(SystemText(list), Convert(list),
+                options?.MaxOutputTokens ?? DefaultMaxTokens, cancellationToken).GetAsyncEnumerator(cancellationToken);
+            var id = Guid.NewGuid().ToString("N");
+            while (true)
+            {
+                string? text = null, error = null;
+                try { if (await parts.MoveNextAsync()) text = parts.Current; }
+                catch (GeminiException ex) { error = ex.Message; }
+
+                if (error != null) text = $"\n\n⚠ {error}" + (HasKey ? "" : " Ayarlar sayfasından ekleyebilirsin.");
+                if (text == null) yield break;
+                yield return new ChatResponseUpdate(ChatRole.Assistant, text) { MessageId = id };
+                if (error != null) yield break;
+            }
         }
-
-        private static ChatOptions Opts(ChatOptions? o)
-        {
-            o = o?.Clone() ?? new ChatOptions();
-            o.MaxOutputTokens ??= 8000;
-            return o;
-        }
-
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-            => Inner().GetResponseAsync(WithSystem(messages), Opts(options), cancellationToken);
-
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-            => Inner().GetStreamingResponseAsync(WithSystem(messages), Opts(options), cancellationToken);
     }
 }

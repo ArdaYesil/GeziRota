@@ -4,7 +4,7 @@ namespace GeziRota.Services;
 
 /// <summary>
 /// Öneri motorlarının ortak soyut tabanı. Aday şehirleri, mevsimi ve ulaşılabilirliği
-/// burada hesaplar; asıl seçimi alt sınıflar (Claude / çevrimdışı) yapar.
+/// burada hesaplar; asıl seçimi alt sınıflar (Gemini / çevrimdışı) yapar.
 /// </summary>
 public abstract class RecommendationServiceBase(ICityRepository cities) : IRecommendationService
 {
@@ -41,7 +41,7 @@ public abstract class RecommendationServiceBase(ICityRepository cities) : IRecom
 }
 
 /// <summary>
-/// Önce birincil motoru (Claude) dener; hata verirse ya da boş dönerse yedek motora (çevrimdışı) düşer.
+/// Önce birincil motoru (Gemini) dener; hata verirse ya da boş dönerse yedek motora (çevrimdışı) düşer.
 /// Ekran hangi motorun çalıştığını bilmez, sadece bu sınıfı kullanır.
 /// </summary>
 public sealed class RecommendationEngine(IRecommendationService primary, IRecommendationService fallback)

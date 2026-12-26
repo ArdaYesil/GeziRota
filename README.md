@@ -19,16 +19,19 @@ Ya da `GeziRota.slnx` dosyasını Visual Studio'da açıp F5. DevExpress 26.1 bi
   Repoda hiçbir şifre, API anahtarı ya da bağlantı dizesi tutulmaz; API anahtarı yalnızca
   bilgisayardaki `%LOCALAPPDATA%\GeziRota\settings.json` dosyasına yazılır.
 
-## Yapay zekâ (Claude)
+## Yapay zekâ (Gemini)
 
-Öneriler ve AI Asistan sekmesi **Claude (claude-opus-5-5)** ile çalışır. Kimlik bilgisi sırası:
+Öneriler ve AI Asistan sekmesi **Google Gemini (gemini-3.8-flash)** ile çalışır; bu model yoğunsa kendiliğinden gemini-3.5-flash-lite kullanılır. Anahtar
+[AI Studio](https://aistudio.google.com/apikey)'dan ücretsiz alınır. Kimlik bilgisi sırası:
 
-1. Uygulamada **Ayarlar** → Claude API anahtarı
-2. `ANTHROPIC_API_KEY` ortam değişkeni
-3. `ant auth login` ile açılmış oturum
+1. Uygulamada **Ayarlar** → Gemini API anahtarı
+2. `GEMINI_API_KEY` ortam değişkeni
 
-Hiçbiri yoksa "Keşfet" ekranı **çevrimdışı öneri motoruna** (ilgi alanı + mevsim + mesafe + bütçe puanlaması)
+İkisi de yoksa "Keşfet" ekranı **çevrimdışı öneri motoruna** (ilgi alanı + mevsim + mesafe + bütçe puanlaması)
 düşer ve üstte sarı bir uyarı gösterir; uygulama çalışmaya devam eder. AI Asistan sohbeti ise anahtar ister.
+
+Ücretsiz sürümde istek sınırı vardır ve gönderilen metinler Google tarafından ürün geliştirmek için kullanılabilir;
+bu yüzden sohbete kişisel bilgi yazılmamalıdır. Uygulama Gemini'ye hesap ya da ödeme bilgisi göndermez.
 
 ## Bilet verisi
 
@@ -64,7 +67,7 @@ düşer ve üstte sarı bir uyarı gösterir; uygulama çalışmaya devam eder. 
 | Keşfet (AI) | Kalkış, tarih, kişi, bütçe, ilgi alanı ve serbest not → AI 3 yer önerir; **Rastgele Bir Yer Öner** sürpriz tek yer seçer. Seçilen yer için *"Bu bileti alırsan burada kalırsın"* paketi (gidiş + dönüş + otel), gün gün plan, tüm biletler ve oteller |
 | Bilet Ara | Üstteki **Uçak / Otobüs / Tren** düğmeleriyle sefer arama ve satın alma; uçakta **tek yön** ya da **gidiş-dönüş** |
 | Otel Ara | Şehir ve tarihe göre otel arama, rezervasyon |
-| AI Asistan | DevExpress **AIChatControl** + Claude ile sohbet |
+| AI Asistan | DevExpress **AIChatControl** + Gemini ile sohbet |
 | Admin Paneli | Yalnızca **admin yetkisi** olanlara görünür: seferleri filtreleme, **fiyat güncelleme**, **sefer iptali** (o seferin biletleri de iptal olur), tüm rezervasyonlar, kullanıcı bilgileri ve arama, **geçici şifre oluşturma** (şifreler özet olarak saklanır, admin de göremez), yetki verme / kaldırma, Excel / PDF |
 | Ödeme | "Satın Al" deyince açılan sayfa (giriş gerekir): adımlar (Sepet → Ödeme → Onay), sipariş özeti, kart / havale seçimi, yazdıkça dolan kart önizlemesi, kart numarası (Luhn), son kullanma ve CVV kontrolü, numaranın yalnızca ilk 4 ve son 4 hanesi görünür, taksit sayısına göre artan taksit bedeli; onayda rezervasyon kodu. **Demo ödeme:** gerçek ödeme alınmaz, kart bilgisi saklanmaz |
 | Giriş Yap / Kayıt Ol | Misafirin menüsünde görünür; ana pencerede tam ekran sayfa olarak açılır |
@@ -102,10 +105,11 @@ GeziRota/
   Services/AppServices.cs       Nesnelerin kurulduğu yer (composition root)
   Services/AuthService.cs       Kayıt / giriş / profil, PBKDF2-SHA256 şifre özeti
   Services/RecommendationServiceBase.cs  Öneri motorlarının soyut tabanı + yedekli RecommendationEngine
-  Services/ClaudeRecommendationService.cs   Claude ile öneri (JSON şemalı çıktı)
+  Services/GeminiRecommendationService.cs   Gemini ile öneri (JSON şemalı çıktı)
   Services/OfflineRecommendationService.cs  İnternetsiz yedek öneri motoru
   Services/PackageService.cs    "Bu bileti alırsan burada kalırsın" paket seçimi
-  Services/AiService.cs         Claude istemcisi + AI Asistan sohbet istemcisi
+  Services/GeminiClient.cs      Google Gemini API istemcisi (HTTP, akış, hata açıklamaları)
+  Services/AiService.cs         Model ve anahtar seçimi + AI Asistan sohbet istemcisi
   Services/WeatherService.cs    Gezi günlerinin hava durumu (Open-Meteo)
   Services/WikipediaService.cs  Yer ve şehir tanıtımı (Vikipedi)
   Services/IgnavFlightProvider.cs   Gerçek uçuş fiyat ve saatleri (Ignav API)
@@ -129,7 +133,7 @@ GeziRota/
 
 ## Nesne yönelimli tasarım
 
-- **Arayüzler ve çok biçimlilik:** `ClaudeRecommendationService` ve `OfflineRecommendationService` aynı
+- **Arayüzler ve çok biçimlilik:** `GeminiRecommendationService` ve `OfflineRecommendationService` aynı
   `IRecommendationService` arayüzünü uygular. `RecommendationEngine` hangisinin çalıştığını bilmeden önce
   birincili dener, hata olursa yedeğe geçer.
 - **Kalıtım ve soyut sınıflar:** `RepositoryBase` (6 repository), `RecommendationServiceBase` (2 öneri motoru),

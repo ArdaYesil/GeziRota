@@ -47,9 +47,9 @@ public static class AppServices
         // Demo ödeme: kart doğrulanır, gerçek ödeme alınmaz, kart bilgisi saklanmaz
         Payments = new DemoPaymentService();
 
-        // Önce Claude denenir, olmazsa çevrimdışı motor devreye girer
+        // Önce Gemini denenir, olmazsa çevrimdışı motor devreye girer
         Recommender = new RecommendationEngine(
-            primary: new ClaudeRecommendationService(cities),
+            primary: new GeminiRecommendationService(cities),
             fallback: new OfflineRecommendationService(cities, Places));
     }
 }

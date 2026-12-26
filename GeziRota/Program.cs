@@ -23,7 +23,7 @@ internal static class Program
         // Veritabanı + repository ve servis nesneleri
         AppServices.Initialize();
 
-        // Gömülü AI: DevExpress AI bileşenleri (AIChatControl) Claude'u kullanır
+        // Gömülü AI: DevExpress AI bileşenleri (AIChatControl) Gemini'yi kullanır
         AIExtensionsContainerDesktop.Default.RegisterChatClient(AiService.CreateChatClient());
 
         Application.Run(new MainForm());

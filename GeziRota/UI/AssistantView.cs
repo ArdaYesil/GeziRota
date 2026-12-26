@@ -4,7 +4,7 @@ using Markdig;
 
 namespace GeziRota.UI;
 
-/// <summary>DevExpress AIChatControl + Claude: uygulamaya gömülü seyahat sohbet asistanı.</summary>
+/// <summary>DevExpress AIChatControl + Gemini: uygulamaya gömülü seyahat sohbet asistanı.</summary>
 public class AssistantView : XtraUserControl
 {
     public AssistantView()

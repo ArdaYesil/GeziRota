@@ -1,25 +1,22 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
-using Anthropic;
-using Anthropic.Models.Beta.Messages;
 using GeziRota.Models;
-using Microsoft.Extensions.AI;
 
 namespace GeziRota.Services;
 
 /// <summary>
-/// Claude ile kişiye özel gezi önerisi: uygulamadaki şehir kataloğunu ve kullanıcının isteğini
+/// Gemini ile kişiye özel gezi önerisi: uygulamadaki şehir kataloğunu ve kullanıcının isteğini
 /// gönderir, yapılandırılmış (JSON şemalı) cevabı <see cref="Recommendation"/> nesnelerine çevirir.
 /// </summary>
-public sealed class ClaudeRecommendationService(ICityRepository cities) : RecommendationServiceBase(cities)
+public sealed class GeminiRecommendationService(ICityRepository cities) : RecommendationServiceBase(cities)
 {
-    public override string Name => "Claude AI";
+    public override string Name => "Gemini AI";
 
     public override async Task<List<Recommendation>> RecommendAsync(TripRequest req, CancellationToken ct)
     {
         var candidates = Candidates(req);
-        var client = AiService.CreateClient();
 
         var catalog = new StringBuilder();
         foreach (var c in candidates)
@@ -63,7 +60,7 @@ public sealed class ClaudeRecommendationService(ICityRepository cities) : Recomm
             Tüm metinler Türkçe olsun.
             """;
 
-        var schema = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>("""
+        var schema = JsonNode.Parse("""
             {
               "type": "object",
               "additionalProperties": false,
@@ -101,25 +98,7 @@ public sealed class ClaudeRecommendationService(ICityRepository cities) : Recomm
             }
             """)!;
 
-        var response = await client.Beta.Messages.Create(new MessageCreateParams
-        {
-            Model = AiService.Model,
-            MaxTokens = 16000,
-            Betas = ["server-side-fallback-2026-07-01"],
-            Fallbacks = new Default(),
-            System = system,
-            OutputConfig = new BetaOutputConfig
-            {
-                Effort = Effort.Medium,
-                Format = new BetaJsonOutputFormat { Schema = schema },
-            },
-            Messages = [new BetaUserMessageParam { Content = user.ToString() }],
-        }, ct);
-
-        if (response.StopReason?.ToString()?.Contains("refusal", StringComparison.OrdinalIgnoreCase) == true)
-            throw new InvalidOperationException("Yapay zekâ bu isteği yanıtlamadı.");
-
-        var json = string.Concat(response.Content.Select(b => b.Value).OfType<BetaTextBlock>().Select(t => t.Text));
+        var json = await AiService.CreateClient().GenerateAsync(system, [new GeminiMessage("user", user.ToString())], 16000, schema, ct);
         var parsed = JsonSerializer.Deserialize<AiResult>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
 
         var result = new List<Recommendation>();

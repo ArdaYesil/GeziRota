@@ -408,7 +408,7 @@ public class DiscoverView : XtraUserControl
             var r = _recs[i];
             sb.Append($"<div id='rec-{i}' class='card{(r == _current ? " sel" : "")}'>")
               .Append($"<div class='head'><div class='city grow'>{H(r.CityText)}</div>")
-              .Append(r.Source.Contains("Claude") ? "<div class='src ai'>✨ AI</div></div>" : "</div>")
+              .Append(r.Source.Contains("Gemini") ? "<div class='src ai'>✨ AI</div></div>" : "</div>")
               .Append($"<div class='title'>{H(r.Title)}</div>")
               .Append($"<div class='badges'>{Badges(r.City?.TagList ?? [])}</div>")
               .Append("</div>");

@@ -6,6 +6,7 @@ namespace GeziRota.Services;
 /// <summary>Kullanıcı ayarları (%LOCALAPPDATA%\GeziRota\settings.json).</summary>
 public class AppSettings
 {
+    /// <summary>Gemini anahtarı: öneriler ve AI Asistan için. Boşsa çevrimdışı öneri motoru çalışır.</summary>
     public string ApiKey { get; set; } = "";
 
     /// <summary>Ignav anahtarı: gerçek uçuş verisi için. Boşsa uçuşlar uygulama tarafından üretilir.</summary>

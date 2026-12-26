@@ -4,7 +4,7 @@ namespace GeziRota.Services;
 
 // Uygulamanın katmanları birbirine bu arayüzler üzerinden bağlanır.
 // Arayüz ekranlar somut sınıfları değil sözleşmeleri bilir; böylece örneğin
-// Claude ve çevrimdışı öneri motoru birbirinin yerine kullanılabilir (çok biçimlilik).
+// Gemini ve çevrimdışı öneri motoru birbirinin yerine kullanılabilir (çok biçimlilik).
 
 /// <summary>Şehir kataloğu.</summary>
 public interface ICityRepository
@@ -146,7 +146,7 @@ public interface IAdminService
     string ResetPassword(int userId);
 }
 
-/// <summary>Gezi önerisi üreten motor. Claude ve çevrimdışı motor bu arayüzü uygular.</summary>
+/// <summary>Gezi önerisi üreten motor. Gemini ve çevrimdışı motor bu arayüzü uygular.</summary>
 public interface IRecommendationService
 {
     /// <summary>Önerinin kaynağı olarak ekranda gösterilen ad.</summary>

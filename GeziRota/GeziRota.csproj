@@ -15,7 +15,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Anthropic" Version="13.20.0" />
     <PackageReference Include="DevExpress.AIIntegration.WinForms.Chat" Version="26.1.7" />
     <PackageReference Include="DevExpress.Win.BonusSkins" Version="26.1.7" />
     <PackageReference Include="DevExpress.Win.Grid" Version="26.1.7" />
