@@ -57,7 +57,7 @@ public class Trip
     public int TotalSeats { get; set; }
     public int SoldSeats { get; set; }
 
-    /// <summary>Verinin nereden geldiği: "Ignav" (gerçek) ya da "Simülasyon" (uygulamanın ürettiği).</summary>
+    /// <summary>Verinin nereden geldiği: "Ignav" (gerçek uçuş), "CollectAPI" (güncel otobüs seferi) ya da "Simülasyon" (uygulamanın ürettiği).</summary>
     public string Source { get; set; } = SimulatedSource;
     public const string SimulatedSource = "Simülasyon";
 

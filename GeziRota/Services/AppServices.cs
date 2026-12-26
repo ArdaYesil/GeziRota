@@ -17,6 +17,7 @@ public static class AppServices
     public static IWikipediaService Wikipedia { get; private set; } = null!;
     public static IBookingRepository Bookings { get; private set; } = null!;
     public static IPlanRepository Plans { get; private set; } = null!;
+    public static IBusProvider Buses { get; private set; } = null!;
     public static IAuthService Auth { get; private set; } = null!;
     public static IPackageService Packages { get; private set; } = null!;
     public static IAdminService Admin { get; private set; } = null!;
@@ -32,7 +33,9 @@ public static class AppServices
         Cities = cities;
         // Uçuşlar: anahtar girildiyse Ignav'dan gerçek veri, yoksa üretilen veri
         Flights = new IgnavFlightProvider(() => AppSettings.Current.FlightApiKey);
-        var trips = new TripRepository(cities, Flights);
+        // Otobüsler: anahtar girildiyse CollectAPI'den güncel seferler, yoksa üretilen veri
+        Buses = new CollectApiBusProvider(() => AppSettings.Current.BusApiKey);
+        var trips = new TripRepository(cities, Flights, Buses);
         trips.RefreshEstimates();
         Trips = trips;
         Hotels = new HotelRepository();

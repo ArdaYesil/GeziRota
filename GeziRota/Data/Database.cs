@@ -59,6 +59,11 @@ public static class Database
                 FromCityId INTEGER NOT NULL, ToCityId INTEGER NOT NULL, Day TEXT NOT NULL,
                 PRIMARY KEY(FromCityId, ToCityId, Day));
 
+            CREATE TABLE IF NOT EXISTS BusSchedules(
+                FromCityId INTEGER NOT NULL, ToCityId INTEGER NOT NULL,
+                FetchedAt TEXT NOT NULL, Fares TEXT NOT NULL,
+                PRIMARY KEY(FromCityId, ToCityId));
+
             CREATE TABLE IF NOT EXISTS Bookings(
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
                 UserId INTEGER NOT NULL REFERENCES Users(Id),
@@ -92,6 +97,7 @@ public static class Database
         // Sonradan eklenen sütunlar: eski veritabanları da açılırken güncellenir
         AddColumnIfMissing(con, "Trips", "Source", "TEXT NOT NULL DEFAULT 'Simülasyon'");
         AddColumnIfMissing(con, "GeneratedRoutes", "RealFlights", "INTEGER NOT NULL DEFAULT 0");
+        AddColumnIfMissing(con, "GeneratedRoutes", "RealBuses", "INTEGER NOT NULL DEFAULT 0");
         // Admin yetkisi (yalnızca veritabanından ya da admin panelinden verilir) ve seferin durumu (Aktif / İptal)
         AddColumnIfMissing(con, "Users", "IsAdmin", "INTEGER NOT NULL DEFAULT 0");
         AddColumnIfMissing(con, "Trips", "Status", "TEXT NOT NULL DEFAULT 'Aktif'");

@@ -11,6 +11,9 @@ public class AppSettings
 
     /// <summary>Ignav anahtarı: gerçek uçuş verisi için. Boşsa uçuşlar uygulama tarafından üretilir.</summary>
     public string FlightApiKey { get; set; } = "";
+
+    /// <summary>CollectAPI anahtarı: gerçek otobüs verisi için. Boşsa otobüs seferleri uygulama tarafından üretilir.</summary>
+    public string BusApiKey { get; set; } = "";
     public string Skin { get; set; } = "WXI";
 
     private static string FilePath => Path.Combine(Database.AppFolder, "settings.json");

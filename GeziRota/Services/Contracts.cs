@@ -20,7 +20,7 @@ public interface ITripRepository
 {
     List<Trip> Search(int fromId, int toId, DateTime day, string? type = null);
 
-    /// <summary>Son aramada gerçek uçuş verisi alınamadıysa nedeni; sorun yoksa null.</summary>
+    /// <summary>Son aramada gerçek uçuş ya da otobüs verisi alınamadıysa nedeni; sorun yoksa null.</summary>
     string? LastNotice { get; }
 
     // Admin işlemleri (yetki kontrolü IAdminService'te)
@@ -50,6 +50,23 @@ public interface IFlightProvider
 }
 
 public class FlightProviderException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>Bir otobüs firmasının günlük seferi: saatler ve kişi başı fiyat (TL).</summary>
+public sealed record BusFare(string Company, TimeSpan Depart, TimeSpan Arrive, decimal Price);
+
+/// <summary>Gerçek otobüs verisi kaynağı. Şu an CollectAPI ile uygulanır.</summary>
+public interface IBusProvider
+{
+    string Name { get; }
+
+    /// <summary>Anahtar girilmiş mi? Girilmemişse hiç denenmez.</summary>
+    bool IsConfigured { get; }
+
+    /// <summary>İki şehir arasındaki güncel seferler (belirli bir güne ait değildir). Hata olursa <see cref="BusProviderException"/> fırlatır.</summary>
+    List<BusFare> Search(City from, City to);
+}
+
+public class BusProviderException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>Oteller ve konaklama fiyatları.</summary>
 public interface IHotelRepository

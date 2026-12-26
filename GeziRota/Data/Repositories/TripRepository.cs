@@ -1,4 +1,5 @@
-﻿using GeziRota.Models;
+﻿using System.Text.Json;
+using GeziRota.Models;
 using GeziRota.Services;
 
 namespace GeziRota.Data;
@@ -8,9 +9,10 @@ namespace GeziRota.Data;
 /// aramalar veritabanından gelir (gerçek uçuş API'sinin kotası böylece korunur).
 /// Uçuşlar mümkünse <see cref="IFlightProvider"/>'dan (Ignav) gerçek veriyle gelir;
 /// anahtar yoksa ya da istek başarısız olursa uygulamanın ürettiği uçuşlar kullanılır.
-/// Otobüs ve tren için herkese açık bir kaynak olmadığından bunlar her zaman üretilir.
+/// Otobüsler <see cref="IBusProvider"/>'dan (CollectAPI) gelen güncel sefer listesinden hazırlanır.
+/// Tren için herkese açık bir kaynak olmadığından tren seferleri her zaman üretilir.
 /// </summary>
-public sealed class TripRepository(ICityRepository cities, IFlightProvider? flights = null) : RepositoryBase, ITripRepository
+public sealed class TripRepository(ICityRepository cities, IFlightProvider? flights = null, IBusProvider? buses = null) : RepositoryBase, ITripRepository
 {
     protected override string TableName => "Trips";
 
@@ -20,7 +22,7 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
     {
         LastNotice = null;
         if (fromId == toId) return new();
-        EnsureTrips(fromId, toId, day.Date);
+        EnsureTrips(fromId, toId, day.Date, type);
 
         using var con = Open();
         using var cmd = Command(con, """
@@ -110,49 +112,72 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
     public int CountCancelled() => Convert.ToInt32(Scalar(
         "SELECT COUNT(*) FROM Trips WHERE Status='İptal' AND DepartTime >= $d", ("$d", ToDb(DateTime.Today))));
 
-    private void EnsureTrips(int fromId, int toId, DateTime day)
+    private void EnsureTrips(int fromId, int toId, DateTime day, string? type)
     {
         var dayKey = day.ToString("yyyy-MM-dd");
         var from = cities.GetById(fromId)!;
         var to = cities.GetById(toId)!;
-        var realPossible = day >= DateTime.Today && flights is { IsConfigured: true } &&
-                           flights.Supports(from) && flights.Supports(to) && HasFlightRoute(from, to);
+        // Gerçek veri yalnızca aranan tür için istenir; diğerinin istek hakkı boşa gitmez
+        bool Wanted(string t) => type is null or "Tümü" || type == t;
+        var flightsPossible = Wanted("Uçak") && day >= DateTime.Today && flights is { IsConfigured: true } &&
+                              flights.Supports(from) && flights.Supports(to) && HasFlightRoute(from, to);
+        var busesPossible = Wanted("Otobüs") && day >= DateTime.Today && buses is { IsConfigured: true } && HasBusRoute(from, to);
 
-        var existing = Scalar("SELECT RealFlights FROM GeneratedRoutes WHERE FromCityId=$f AND ToCityId=$t AND Day=$d",
-            ("$f", fromId), ("$t", toId), ("$d", dayKey));
-        var generated = existing != null;
-        var hasReal = generated && Convert.ToInt32(existing) == 1;
+        bool Marked(string column) => Convert.ToInt32(Scalar(
+            $"SELECT {column} FROM GeneratedRoutes WHERE FromCityId=$f AND ToCityId=$t AND Day=$d",
+            ("$f", fromId), ("$t", toId), ("$d", dayKey)) ?? 0) == 1;
+        var generated = Scalar("SELECT 1 FROM GeneratedRoutes WHERE FromCityId=$f AND ToCityId=$t AND Day=$d",
+            ("$f", fromId), ("$t", toId), ("$d", dayKey)) != null;
+        var hasFlights = Marked("RealFlights");
+        var hasBuses = Marked("RealBuses");
 
-        // Bu gün/güzergâh hazır ve (gerçek uçuşlar zaten alınmış ya da alınamayacaksa) bir şey yapma
-        if (generated && (hasReal || !realPossible)) return;
+        // Bu gün/güzergâh hazır ve alınabilecek yeni gerçek veri yoksa bir şey yapma
+        if (generated && (hasFlights || !flightsPossible) && (hasBuses || !busesPossible)) return;
 
-        // Gerçek uçuşları dene; olmazsa üretilen uçuşlarla devam et
-        List<Trip>? real = null;
-        if (realPossible)
+        // Gerçek seferleri dene; olmazsa üretilen seferlerle devam et
+        List<Trip>? realFlights = null, realBuses = null;
+        if (flightsPossible && !hasFlights)
         {
-            try { real = flights!.Search(from, to, day); }
+            try { realFlights = flights!.Search(from, to, day); }
             catch (FlightProviderException ex) { LastNotice = $"Gerçek uçuş verisi alınamadı, örnek uçuşlar gösteriliyor. ({ex.Message})"; }
+        }
+        if (busesPossible && !hasBuses)
+        {
+            try
+            {
+                var fares = BusSchedule(from, to);
+                if (fares.Count > 0) realBuses = fares.Select(f => ToTrip(f, from, to, day)).ToList();
+            }
+            catch (BusProviderException ex) { LastNotice ??= $"Güncel otobüs verisi alınamadı, örnek seferler gösteriliyor. ({ex.Message})"; }
         }
 
         var trips = new List<Trip>();
         if (!generated)
         {
             trips = Generate(from, to, day);
-            if (real != null) trips.RemoveAll(t => t.Type == "Uçak");
+            if (realFlights != null) trips.RemoveAll(t => t.Type == "Uçak");
+            if (realBuses != null) trips.RemoveAll(t => t.Type == "Otobüs");
         }
-        if (real != null) trips.AddRange(real);
+        trips.AddRange(realFlights ?? []);
+        trips.AddRange(realBuses ?? []);
+        if (generated && trips.Count == 0 && realFlights == null) return;
 
         using var con = Open();
         using var tx = con.BeginTransaction();
-        if (generated && real != null)
+        if (generated)
         {
-            // Daha önce üretilmiş uçuşları gerçekleriyle değiştir (rezervasyonu olanlara dokunma)
-            using var del = Command(con, """
-                DELETE FROM Trips WHERE FromCityId=$f AND ToCityId=$t AND Type='Uçak' AND Source=$sim
-                  AND DepartTime >= $d1 AND DepartTime < $d2 AND Id NOT IN (SELECT TripId FROM Bookings WHERE TripId IS NOT NULL)
-                """, ("$f", fromId), ("$t", toId), ("$sim", Trip.SimulatedSource), ("$d1", ToDb(day)), ("$d2", ToDb(day.AddDays(1))));
-            del.Transaction = tx;
-            del.ExecuteNonQuery();
+            // Daha önce üretilmiş seferleri gerçekleriyle değiştir (rezervasyonu olanlara dokunma)
+            foreach (var replaced in new[] { realFlights != null ? "Uçak" : null, realBuses != null ? "Otobüs" : null })
+            {
+                if (replaced == null) continue;
+                using var del = Command(con, """
+                    DELETE FROM Trips WHERE FromCityId=$f AND ToCityId=$t AND Type=$ty AND Source=$sim AND Status='Aktif'
+                      AND DepartTime >= $d1 AND DepartTime < $d2 AND Id NOT IN (SELECT TripId FROM Bookings WHERE TripId IS NOT NULL)
+                    """, ("$f", fromId), ("$t", toId), ("$ty", replaced), ("$sim", Trip.SimulatedSource),
+                    ("$d1", ToDb(day)), ("$d2", ToDb(day.AddDays(1))));
+                del.Transaction = tx;
+                del.ExecuteNonQuery();
+            }
         }
         foreach (var t in trips)
         {
@@ -165,9 +190,10 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
             ins.ExecuteNonQuery();
         }
         using (var mark = Command(con, """
-                   INSERT INTO GeneratedRoutes(FromCityId,ToCityId,Day,RealFlights) VALUES($f,$t,$d,$r)
-                   ON CONFLICT(FromCityId,ToCityId,Day) DO UPDATE SET RealFlights = excluded.RealFlights
-                   """, ("$f", fromId), ("$t", toId), ("$d", dayKey), ("$r", real != null ? 1 : 0)))
+                   INSERT INTO GeneratedRoutes(FromCityId,ToCityId,Day,RealFlights,RealBuses) VALUES($f,$t,$d,$rf,$rb)
+                   ON CONFLICT(FromCityId,ToCityId,Day) DO UPDATE SET RealFlights = excluded.RealFlights, RealBuses = excluded.RealBuses
+                   """, ("$f", fromId), ("$t", toId), ("$d", dayKey),
+                   ("$rf", hasFlights || realFlights != null ? 1 : 0), ("$rb", hasBuses || realBuses != null ? 1 : 0)))
         {
             mark.Transaction = tx;
             mark.ExecuteNonQuery();
@@ -177,6 +203,36 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
 
     /// <summary>Uygulamanın kuralı: iki şehir arasında uçak, ikisinde de havalimanı varsa ve mesafe 250 km'den fazlaysa vardır.</summary>
     private bool HasFlightRoute(City from, City to) => from.HasAirport && to.HasAirport && cities.Distance(from, to) > 250;
+
+    private bool HasBusRoute(City from, City to) => from.IsDomestic && to.IsDomestic && cities.Distance(from, to) < 1600;
+
+    /// <summary>
+    /// Güzergâhın otobüs listesi. Aylık istek hakkı az olduğu için liste saklanır ve bir hafta boyunca yeniden sorulmaz.
+    /// </summary>
+    private List<BusFare> BusSchedule(City from, City to)
+    {
+        var saved = Scalar("SELECT Fares FROM BusSchedules WHERE FromCityId=$f AND ToCityId=$t AND FetchedAt > $d",
+            ("$f", from.Id), ("$t", to.Id), ("$d", ToDb(DateTime.Now.AddDays(-7)))) as string;
+        if (saved != null) return JsonSerializer.Deserialize<List<BusFare>>(saved) ?? [];
+
+        var fares = buses!.Search(from, to);
+        Execute("INSERT OR REPLACE INTO BusSchedules(FromCityId,ToCityId,FetchedAt,Fares) VALUES($f,$t,$d,$j)",
+            ("$f", from.Id), ("$t", to.Id), ("$d", ToDb(DateTime.Now)), ("$j", JsonSerializer.Serialize(fares)));
+        return fares;
+    }
+
+    private Trip ToTrip(BusFare fare, City from, City to, DateTime day)
+    {
+        var depart = day + fare.Depart;
+        var arrive = day + fare.Arrive;
+        // Varış yalnızca saat olarak gelir; otobüsün ulaşamayacağı kadar erkense sonraki güne aittir
+        while ((arrive - depart).TotalHours < cities.Distance(from, to) / 110) arrive = arrive.AddDays(1);
+        return new Trip
+        {
+            Type = "Otobüs", Company = fare.Company, Code = "OT" + fare.Depart.ToString("hhmm"),
+            DepartTime = depart, ArriveTime = arrive, Price = fare.Price, TotalSeats = 40, Source = buses!.Name
+        };
+    }
 
     private List<Trip> Generate(City from, City to, DateTime day)
     {
@@ -204,7 +260,7 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
             }
         }
 
-        if (domestic && km < 1600)
+        if (HasBusRoute(from, to))
         {
             string[] firms = ["Metro Turizm", "Kamil Koç", "Pamukkale Turizm", "Ulusoy", "Varan"];
             int count = rnd.Next(3, 6);

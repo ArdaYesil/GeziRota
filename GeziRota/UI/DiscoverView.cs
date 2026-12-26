@@ -483,7 +483,7 @@ public class DiscoverView : XtraUserControl
 
         string TripLine(string label, Trip t) =>
             $"<div class='line'>{t.Icon} <b>{label}:</b> {H(t.Company)} {H(t.Code)}" +
-            (t.IsReal ? " <span class='real'>✔ Gerçek fiyat</span>" : "") + "</div>" +
+            (t.IsReal ? $" <span class='real'>✔ {(t.Type == "Otobüs" ? "Güncel" : "Gerçek")} fiyat</span>" : "") + "</div>" +
             $"<div class='line muted'>{H(t.FromCity)} {t.DepartTime:HH:mm} → {H(t.ToCity)} {t.ArriveTime:HH:mm} · {H(t.Duration)} · {t.DepartTime:dd MMMM ddd}</div>" +
             $"<div class='line price'>{t.Price * req.People:#,##0} ₺</div>";
 

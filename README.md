@@ -39,12 +39,16 @@ bu yüzden sohbete kişisel bilgi yazılmamalıdır. Uygulama Gemini'ye hesap ya
   ([ignav.com](https://www.ignav.com), kayıt yalnızca e-posta ister; 1.000 ücretsiz istek). Aynı gün ve güzergâh yalnızca bir kez sorgulanır,
   sonra veritabanından gelir; böylece kota korunur. Anahtar yoksa, internet yoksa ya da istek başarısız olursa
   uygulamanın ürettiği örnek uçuşlar gösterilir ve ekranda kısa bir uyarı çıkar.
-- **Otobüs ve tren:** Bu firmaların herkese açık bir API'si olmadığı için seferler uygulama tarafından üretilir
-  (mesafeye göre süre, gerçek firma adları). Her seferin **Kaynak** sütununda "Ignav" ya da "Simülasyon" yazar.
+- **Otobüs:** Ayarlar'a bir **CollectAPI** anahtarı girilirse firma, saat ve fiyatlar
+  [Seyahat API](https://collectapi.com/tr/api/travel/seyahat-api)'den gelir (ücretsiz pakette ayda 100 istek; her güzergâh haftada bir kez sorgulanır).
+  Servis tarih sormaz, güncel sefer listesini verir; seçilen günün saat ve fiyatı farklı olabilir, ekranda da belirtilir.
+  Anahtar yoksa ya da istek başarısız olursa örnek seferler gösterilir.
+- **Tren:** Herkese açık bir API bulunamadığı için seferler uygulama tarafından üretilir.
+- Her seferin **Kaynak** sütununda "Ignav", "CollectAPI" ya da "Simülasyon" yazar.
 - **Tahmini fiyatlar** (`FareCalculator`) Aralık 2026 fiyatlarına göre ayarlanmıştır: otobüste bilet sitelerindeki güzergâh
   aralıkları, trende TCDD tarifesi, uçakta iç hat tavan ücreti. Tablodaki güzergâhların dışında fiyat mesafeye göre hesaplanır.
   Otobüs ve uçakta cuma, pazar, yaz ve bayram günleri daha pahalıdır. Bunlar tahmindir, firmanın güncel fiyatı değildir.
-- Tasarım: `IFlightProvider` arayüzü + `IgnavFlightProvider`; `TripRepository` sağlayıcıyı yapıcıdan alır,
+- Tasarım: `IFlightProvider` + `IgnavFlightProvider`, `IBusProvider` + `CollectApiBusProvider`; `TripRepository` sağlayıcıyı yapıcıdan alır,
   başka bir uçuş kaynağı eklemek için yalnızca yeni bir sınıf yazmak yeterlidir.
 
 ## Otel ve gezilecek yer verisi
@@ -117,6 +121,7 @@ GeziRota/
   Services/WikipediaService.cs  Yer ve şehir tanıtımı (Vikipedi)
   Services/FareCalculator.cs    Gerçek fiyatı alınamayan seferlerin tahmini fiyatı
   Services/IgnavFlightProvider.cs   Gerçek uçuş fiyat ve saatleri (Ignav API)
+  Services/CollectApiBusProvider.cs  Güncel otobüs seferleri (CollectAPI)
   Services/AdminService.cs      Admin işlemleri: her yöntemde yetki kontrolü
   Services/PaymentService.cs    Demo ödeme, kart doğrulama (Luhn) ve taksit planı
   Services/AppSettings.cs       Bilgisayarda saklanan ayarlar (API anahtarları)

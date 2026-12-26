@@ -102,6 +102,11 @@ public class TicketSearchView : XtraUserControl
         Ui.Col(_view, nameof(Trip.FreeSeats), "Boş koltuk", 80);
         Ui.Col(_view, nameof(Trip.Price), "Kişi başı", 90, Ui.Money).AppearanceCell.FontStyleDelta = FontStyle.Bold;
         Ui.SourceCol(_view);
+        // Dar pencerede fiyat, saat ve kaynak kesilmesin; daralan sütun firma adı olsun
+        foreach (var (field, min) in new[] { (nameof(Trip.Code), 62), (nameof(Trip.FromCity), 68), (nameof(Trip.ToCity), 64),
+                     (nameof(Trip.DepartTime), 82), (nameof(Trip.ArriveTime), 82), (nameof(Trip.Duration), 76),
+                     (nameof(Trip.FreeSeats), 42), (nameof(Trip.Price), 74), (nameof(Trip.Source), 84) })
+            _view.Columns[field].MinWidth = Theme.Px(min);
         Ui.AddActionColumn<Trip>(_grid, _view, "Satın Al", t =>
             CheckoutView.Buy(FindForm(), new CartItem { Trip = t, People = (int)_people.Value }));
         Ui.EmptyText(_view, () => _emptyText);
@@ -190,7 +195,7 @@ public class TicketSearchView : XtraUserControl
             _dirCol.GroupIndex = roundTrip ? 0 : -1;
             _grid.DataSource = list;
             if (roundTrip) _view.ExpandAllGroups();
-            if (_mode == "Uçak") _setNotice(Ui.FlightNotice(notice));
+            _setNotice(_mode switch { "Uçak" => Ui.FlightNotice(notice), "Otobüs" => Ui.BusNotice(notice, list), _ => null });
         }
         finally { Cursor = Cursors.Default; }
     }

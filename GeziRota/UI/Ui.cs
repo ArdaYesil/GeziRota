@@ -123,6 +123,13 @@ public static class Ui
         lastNotice ?? (AppServices.Flights.IsConfigured ? null
             : "ℹ  Uçuş fiyatları örnek veridir. Gerçek fiyatlar için Ayarlar'a Ignav anahtarı gir.");
 
+    /// <summary>Otobüs verisinin durumu. Güncel liste tarihe özel olmadığı için bu her zaman belirtilir.</summary>
+    public static string BusNotice(string? lastNotice, List<Trip> trips) =>
+        lastNotice ?? (trips.Any(t => t.IsReal)
+            ? "ℹ     Güncel otobüs seferleri (CollectAPI). Seçtiğin günün saat ve fiyatı farklı olabilir."
+            : AppServices.Buses.IsConfigured ? "ℹ     Bu güzergâhın güncel seferleri bulunamadı, örnek seferler gösteriliyor."
+            : "ℹ     Otobüs seferleri örnek veridir. Güncel seferler için Ayarlar'a CollectAPI anahtarı gir.");
+
     /// <summary>Başlık altına konan ince bilgi şeridi (boşken gizlenir).</summary>
     public static (Control host, Action<string?> set) NoticeBar()
     {
