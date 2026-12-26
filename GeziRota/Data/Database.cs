@@ -99,6 +99,8 @@ public static class Database
         AddColumnIfMissing(con, "Hotels", "Source", "TEXT NOT NULL DEFAULT 'Örnek'");
         AddColumnIfMissing(con, "Hotels", "Lat", "REAL NULL");
         AddColumnIfMissing(con, "Hotels", "Lon", "REAL NULL");
+        // Yerin Vikipedi sayfası (NULL = henüz aktarılmadı)
+        AddColumnIfMissing(con, "Places", "Wiki", "TEXT NULL");
 
         using var cmd = con.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM Cities";

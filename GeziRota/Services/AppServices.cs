@@ -13,6 +13,8 @@ public static class AppServices
     public static IFlightProvider Flights { get; private set; } = null!;
     public static IHotelRepository Hotels { get; private set; } = null!;
     public static IPlaceRepository Places { get; private set; } = null!;
+    public static IWeatherService Weather { get; private set; } = null!;
+    public static IWikipediaService Wikipedia { get; private set; } = null!;
     public static IBookingRepository Bookings { get; private set; } = null!;
     public static IPlanRepository Plans { get; private set; } = null!;
     public static IAuthService Auth { get; private set; } = null!;
@@ -33,6 +35,8 @@ public static class AppServices
         Trips = new TripRepository(cities, Flights);
         Hotels = new HotelRepository();
         Places = new PlaceRepository();
+        Weather = new WeatherService();
+        Wikipedia = new WikipediaService();
         Bookings = new BookingRepository();
         Plans = new PlanRepository();
         var users = new UserRepository();

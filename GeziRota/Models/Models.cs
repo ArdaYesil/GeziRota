@@ -117,6 +117,36 @@ public class Place
     public string Kind { get; set; } = "";
     public double Lat { get; set; }
     public double Lon { get; set; }
+    /// <summary>Türkçe Vikipedi sayfasının başlığı; yoksa boş.</summary>
+    public string Wiki { get; set; } = "";
+}
+
+/// <summary>Vikipedi'den kısa tanıtım.</summary>
+public record WikiInfo(string Title, string Text, string PageUrl, byte[]? Image);
+
+/// <summary>Bir günün havası. Code doluysa tahmindir, boşsa geçmiş yılların ortalaması.</summary>
+public record WeatherDay(DateTime Date, double Max, double Min, int RainChance, int? Code)
+{
+    public bool IsForecast => Code != null;
+
+    /// <summary>WMO hava kodunun ya da ortalamanın simgesi ve kısa açıklaması.</summary>
+    public (string icon, string text) Look => Code switch
+    {
+        0 => ("☀", "Açık"),
+        1 or 2 => ("⛅", "Parçalı bulutlu"),
+        3 => ("☁", "Bulutlu"),
+        45 or 48 => ("🌫", "Sisli"),
+        >= 51 and <= 57 => ("🌦", "Çisenti"),
+        >= 61 and <= 67 => ("🌧", "Yağmurlu"),
+        >= 71 and <= 77 => ("❄", "Kar yağışlı"),
+        >= 80 and <= 82 => ("🌧", "Sağanak"),
+        85 or 86 => ("❄", "Kar sağanağı"),
+        >= 95 => ("⛈", "Gök gürültülü"),
+        null when RainChance >= 50 => Max <= 2 ? ("❄", "Genelde karlı") : ("🌧", "Genelde yağışlı"),
+        null when RainChance >= 25 => ("⛅", "Ara ara yağışlı"),
+        null => ("☀", "Genelde kuru"),
+        _ => ("☁", "Bulutlu")
+    };
 }
 
 public class Booking

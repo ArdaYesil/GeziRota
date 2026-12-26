@@ -50,6 +50,13 @@ düşer ve üstte sarı bir uyarı gösterir; uygulama çalışmaya devam eder. 
 - Diğer şehirlerde uygulamanın ürettiği örnek oteller gösterilir ve ekranda belirtilir.
 - OpenStreetMap'te **fiyat ve puan yoktur**: gecelik fiyat şehre ve yıldıza göre **tahmin edilir**, puan uydurulmaz.
 
+## Hava durumu ve tanıtım
+
+- **Hava durumu:** Keşfet'te önerilen yer için gidilecek günlerin havası [Open-Meteo](https://open-meteo.com)'dan gelir (CC BY 4.0).
+  Sonraki 16 gün için tahmin, daha ilerisi için son 5 yılın aynı günlerinin ortalaması gösterilir ve hangisi olduğu yazar.
+- **Tanıtım ve fotoğraf:** "Gezilecek yerler" sekmesinde seçilen yerin yazısı Türkçe [Vikipedi](https://tr.wikipedia.org)'den gelir (CC BY-SA 4.0).
+- İkisi de anahtar istemez. İnternet yoksa uygulama çalışmaya devam eder, yalnızca bu bölümlerde bilgi notu çıkar.
+
 ## Ekranlar
 
 | Ekran | Ne yapar |
@@ -99,6 +106,8 @@ GeziRota/
   Services/OfflineRecommendationService.cs  İnternetsiz yedek öneri motoru
   Services/PackageService.cs    "Bu bileti alırsan burada kalırsın" paket seçimi
   Services/AiService.cs         Claude istemcisi + AI Asistan sohbet istemcisi
+  Services/WeatherService.cs    Gezi günlerinin hava durumu (Open-Meteo)
+  Services/WikipediaService.cs  Yer ve şehir tanıtımı (Vikipedi)
   Services/IgnavFlightProvider.cs   Gerçek uçuş fiyat ve saatleri (Ignav API)
   Services/AdminService.cs      Admin işlemleri: her yöntemde yetki kontrolü
   Services/PaymentService.cs    Demo ödeme, kart doğrulama (Luhn) ve taksit planı
@@ -107,6 +116,7 @@ GeziRota/
   UI/Ui.cs, Icons.cs, FormFeedback.cs   Ortak bileşenler: tablo, düğme, Excel / PDF çıktısı, simgeler, form uyarıları
   UI/MainForm.cs                Ana pencere ve sol menü
   UI/DiscoverView.cs            Keşfet (AI önerisi, paket, gezi planı)
+  UI/WikiCard.cs                Seçilen yerin Vikipedi tanıtım kartı
   UI/SearchViews.cs             Bilet Ara ve Otel Ara
   UI/AssistantView.cs           AI Asistan sohbeti
   UI/LoginView.cs               Giriş / kayıt sayfası

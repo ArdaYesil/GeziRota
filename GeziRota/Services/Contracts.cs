@@ -63,6 +63,19 @@ public interface IPlaceRepository
     List<Place> GetByCity(int cityId);
 }
 
+/// <summary>Gezi günlerinin hava durumu. İnternet yoksa HttpRequestException fırlatır.</summary>
+public interface IWeatherService
+{
+    Task<List<WeatherDay>> GetAsync(City city, DateTime start, DateTime end, CancellationToken ct = default);
+}
+
+/// <summary>Yer ve şehir tanıtımları. Sayfa yoksa null döner.</summary>
+public interface IWikipediaService
+{
+    Task<WikiInfo?> GetAsync(string title, CancellationToken ct = default);
+    Task<WikiInfo?> GetCityAsync(City city, CancellationToken ct = default);
+}
+
 /// <summary>Bilet ve otel rezervasyonları.</summary>
 public interface IBookingRepository
 {

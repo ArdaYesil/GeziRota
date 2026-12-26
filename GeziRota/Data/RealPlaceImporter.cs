@@ -38,7 +38,7 @@ internal static class RealPlaceImporter
             "INSERT INTO Hotels(CityId,Name,Stars,PricePerNight,Rating,Features,Source,Lat,Lon) VALUES($c,$n,$s,$p,0,$f,$src,$lat,$lon)",
             "$c", "$n", "$s", "$p", "$f", "$src", "$lat", "$lon");
         using var place = Insert(con, tx,
-            "INSERT INTO Places(CityId,Name,Kind,Lat,Lon) VALUES($c,$n,$k,$lat,$lon)", "$c", "$n", "$k", "$lat", "$lon");
+            "INSERT INTO Places(CityId,Name,Kind,Lat,Lon,Wiki) VALUES($c,$n,$k,$lat,$lon,$w)", "$c", "$n", "$k", "$lat", "$lon", "$w");
 
         foreach (var entry in doc.RootElement.EnumerateObject())
         {
@@ -51,9 +51,30 @@ internal static class RealPlaceImporter
                     Hotel.RealSource, h[3].GetDouble(), h[4].GetDouble());
             }
             foreach (var p in entry.Value.GetProperty("places").EnumerateArray())
-                Run(place, city.Id, p[0].GetString()!, p[1].GetString()!, p[2].GetDouble(), p[3].GetDouble());
+                Run(place, city.Id, p[0].GetString()!, p[1].GetString()!, p[2].GetDouble(), p[3].GetDouble(), p[4].GetString()!);
         }
+        FillWikiTitles(con, tx, doc);
         tx.Commit();
+    }
+
+    /// <summary>Vikipedi başlığı eklenmeden önce aktarılmış yerleri tamamlar.</summary>
+    private static void FillWikiTitles(SqliteConnection con, SqliteTransaction tx, JsonDocument doc)
+    {
+        using (var check = con.CreateCommand())
+        {
+            check.Transaction = tx;
+            check.CommandText = "SELECT EXISTS(SELECT 1 FROM Places WHERE Wiki IS NULL)";
+            if (Convert.ToInt32(check.ExecuteScalar()) == 0) return;
+        }
+        using var update = Insert(con, tx,
+            "UPDATE Places SET Wiki=$w WHERE Wiki IS NULL AND Name=$n AND CityId=(SELECT Id FROM Cities WHERE Name=$c)", "$w", "$n", "$c");
+        foreach (var entry in doc.RootElement.EnumerateObject())
+            foreach (var p in entry.Value.GetProperty("places").EnumerateArray())
+                Run(update, p[4].GetString()!, p[0].GetString()!, entry.Name);
+        using var rest = con.CreateCommand();
+        rest.Transaction = tx;
+        rest.CommandText = "UPDATE Places SET Wiki='' WHERE Wiki IS NULL";
+        rest.ExecuteNonQuery();
     }
 
     private static SqliteCommand Insert(SqliteConnection con, SqliteTransaction tx, string sql, params string[] names)

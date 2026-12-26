@@ -108,9 +108,15 @@ public static class Ui
     }
 
     /// <summary>Konumu tarayıcıda OpenStreetMap üzerinde açar.</summary>
-    public static void OpenMap(double lat, double lon) =>
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(FormattableString.Invariant(
-            $"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=17/{lat}/{lon}")) { UseShellExecute = true });
+    public static void OpenMap(double lat, double lon) => OpenWeb(FormattableString.Invariant(
+        $"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=17/{lat}/{lon}"));
+
+    /// <summary>Adresi varsayılan tarayıcıda açar (yalnızca https).</summary>
+    public static void OpenWeb(string url)
+    {
+        if (!url.StartsWith("https://")) return;
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+    }
 
     /// <summary>Uçuş verisinin durumu: gerçek veri alınamadıysa nedeni, anahtar yoksa bilgi notu; sorun yoksa null.</summary>
     public static string? FlightNotice(string? lastNotice) =>

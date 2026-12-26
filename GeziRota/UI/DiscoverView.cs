@@ -42,6 +42,12 @@ public class DiscoverView : XtraUserControl
     private readonly LabelControl _hotelFooter = OsmFooter("");
     private readonly GridControl _placeGrid;
     private readonly GridView _placeView;
+    private readonly WikiCard _wikiCard = new() { Dock = DockStyle.Right, Width = Theme.Px(330) };
+    private readonly HtmlContentControl _weatherHtml = new() { Dock = DockStyle.Fill };
+    private readonly XtraTabPage _tabWeather = new() { Text = "🌤 Hava durumu" };
+    private CancellationTokenSource? _weatherCts;
+    private string _packageTemplate = "";
+    private const string WeatherSlot = "<!--hava-->";
     private readonly XtraTabPage _tabPlaces = new() { Text = "📍 Gezilecek yerler" };
     private readonly XtraTabPage _tabPackage = new() { Text = "🎁 Paket" };
     private readonly XtraTabPage _tabPlan = new() { Text = "🗺 Gezi planı" };
@@ -202,9 +208,18 @@ public class DiscoverView : XtraUserControl
             ? "Önce bir öneri al; seçilen şehrin gezilecek yerleri burada listelenir."
             : "Bu şehir için gezilecek yer listesi henüz yok. Öne çıkan yerler Paket ve Gezi planı sekmelerinde.");
         _tabPlaces.Controls.Add(_placeGrid);
-        _tabPlaces.Controls.Add(OsmFooter("Yer bilgileri: © OpenStreetMap katkıcıları (ODbL)"));
+        _tabPlaces.Controls.Add(_wikiCard);
+        _tabPlaces.Controls.Add(OsmFooter("Yer bilgileri: © OpenStreetMap katkıcıları (ODbL) · Tanıtım: Vikipedi (CC BY-SA 4.0)"));
+        _placeView.FocusedRowObjectChanged += (_, _) => ShowWiki();
+        // Tanıtım yalnızca sekme açıkken indirilir
+        _tabs.SelectedPageChanged += (_, _) => ShowWiki();
 
-        _tabs.TabPages.AddRange([_tabPackage, _tabPlan, _tabPlaces, _tabTrips, _tabHotels]);
+        _weatherHtml.HtmlTemplate.Styles = WeatherCss;
+        _weatherHtml.HtmlTemplate.Template = WeatherMessage("Önce bir öneri al; gideceğin günlerin hava durumu burada görünür.");
+        _tabWeather.Controls.Add(_weatherHtml);
+        _tabWeather.Controls.Add(OsmFooter("Hava durumu verisi: Open-Meteo.com (CC BY 4.0)"));
+
+        _tabs.TabPages.AddRange([_tabPackage, _tabWeather, _tabPlan, _tabPlaces, _tabTrips, _tabHotels]);
 
         _cardsPanel = new PanelControl { Dock = DockStyle.Top, Height = Theme.Px(CardsHeight), BorderStyle = BorderStyles.NoBorder, Padding = Theme.Px(12, 0, 24, 12) };
         Theme.Back(_cardsPanel, Theme.Background);
@@ -428,6 +443,8 @@ public class DiscoverView : XtraUserControl
             _tripGrid.DataSource = null;
             _hotelGrid.DataSource = null;
             _placeGrid.DataSource = null;
+            _weatherCts?.Cancel();
+            _weatherHtml.HtmlTemplate.Template = WeatherMessage("Önce bir öneri al; gideceğin günlerin hava durumu burada görünür.");
             _planMemo.Text = "";
             return;
         }
@@ -489,6 +506,7 @@ public class DiscoverView : XtraUserControl
                 ? $"<div class='ok'>✔ Bütçene uygun · {req.Budget - total:#,##0} ₺ artıyor</div>"
                 : $"<div class='over'>✖ Bütçeni {total - req.Budget:#,##0} ₺ aşıyor</div>");
         sb.Append("</div>");
+        sb.Append(WeatherSlot);
         if (flightNotice != null)
             sb.Append($"<div class='text muted'>⚠ {H(flightNotice)}</div>");
         if (rec.EstimatedDailyCost > 0)
@@ -501,8 +519,90 @@ public class DiscoverView : XtraUserControl
               .Append("</div>");
         sb.Append("</div>");
 
-        _packageHtml.HtmlTemplate.Template = sb.ToString();
+        _packageTemplate = sb.ToString();
+        SetPackageWeather("Hava durumu alınıyor…");
         _tabs.SelectedTabPage = _tabPackage;
+        _ = ShowWeatherAsync(city, req.Start, req.End);
+    }
+
+    // ---------- Hava durumu ve Vikipedi
+
+    private void SetPackageWeather(string text) =>
+        _packageHtml.HtmlTemplate.Template = _packageTemplate.Replace(WeatherSlot, $"<div class='text'>🌤 {H(text)}</div>");
+
+    private static string WeatherMessage(string text) => $"<div class='wrap'><div class='note'>{H(text)}</div></div>";
+
+    /// <summary>Gidilecek günlerin havasını arka planda getirir; ekran bu sırada donmaz.</summary>
+    private async Task ShowWeatherAsync(City city, DateTime start, DateTime end)
+    {
+        _weatherCts?.Cancel();
+        var cts = _weatherCts = new CancellationTokenSource();
+        _weatherHtml.HtmlTemplate.Template = WeatherMessage("Hava durumu alınıyor…");
+        try
+        {
+            var days = await AppServices.Weather.GetAsync(city, start, end, cts.Token);
+            if (cts.IsCancellationRequested || IsDisposed) return;   // bu arada başka yer seçildi
+            if (days.Count == 0) throw new HttpRequestException("Boş yanıt");
+            _weatherHtml.HtmlTemplate.Template = WeatherTemplate(city, days);
+            SetPackageWeather(WeatherSummary(days));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            if (cts.IsCancellationRequested || IsDisposed) return;
+            const string message = "Hava durumu şu an alınamadı. İnternet bağlantını kontrol edip öneriye yeniden tıkla.";
+            _weatherHtml.HtmlTemplate.Template = WeatherMessage(message);
+            SetPackageWeather(message);
+        }
+    }
+
+    private static string WeatherSummary(List<WeatherDay> days)
+    {
+        var rainy = days.Count(d => d.RainChance >= 50);
+        var source = days.All(d => d.IsForecast) ? "tahmin" : days.Any(d => d.IsForecast) ? "tahmin + geçmiş yılların ortalaması" : "geçmiş yılların ortalaması";
+        return $"Gideceğin günlerde hava {days.Min(d => d.Min):0}° ile {days.Max(d => d.Max):0}° arasında, " +
+               (rainy > 0 ? $"{rainy} gün yağış olasılığı yüksek"
+                   : days.Any(d => d.RainChance >= 25 || d.Code >= 51) ? "ara ara yağış olabilir" : "yağış beklenmiyor") + $" ({source}).";
+    }
+
+    private static string WeatherTemplate(City city, List<WeatherDay> days)
+    {
+        var sb = new StringBuilder($"<div class='wrap'><div class='head'>{H(city.Name)} · {days[0].Date:dd MMMM} – {days[^1].Date:dd MMMM yyyy}</div>");
+        sb.Append($"<div class='note'>{H(WeatherSummary(days))}</div><div class='days'>");
+        foreach (var d in days)
+        {
+            var (icon, text) = d.Look;
+            sb.Append($"<div class='day'><div class='date'>{d.Date:dd MMM ddd}</div><div class='icon'>{icon}</div>")
+              .Append($"<div class='temp'>{d.Max:0}° / {d.Min:0}°</div><div class='look'>{H(text)}</div>")
+              .Append($"<div class='rain'>Yağış %{d.RainChance}</div>")
+              .Append($"<div class='{(d.IsForecast ? "fc" : "avg")}'>{(d.IsForecast ? "Tahmin" : "Ortalama")}</div></div>");
+        }
+        sb.Append("</div>");
+        if (days.Any(d => !d.IsForecast))
+            sb.Append("<div class='note'>Hava tahmini en fazla 16 gün sonrası için yapılabiliyor. \"Ortalama\" yazan günlerde son 5 yılın aynı tarihleri gösterilir; tarih yaklaşınca tahmine döner.</div>");
+        return sb.Append("</div>").ToString();
+    }
+
+    private static string WeatherCss => $$"""
+        .wrap { padding: 18px 22px; }
+        .head { font-size: 15pt; font-weight: bold; color: {{Theme.Hex(Theme.Text)}}; }
+        .note { margin-top: 6px; color: {{Theme.Hex(Theme.Muted)}}; }
+        .days { display: flex; flex-direction: row; flex-wrap: wrap; margin-top: 14px; }
+        .day { width: 122px; margin: 0 10px 10px 0; padding: 10px 8px; border-radius: 10px; text-align: center;
+               background-color: white; border: 1px solid {{Theme.Hex(Theme.Border)}}; }
+        .date { font-weight: bold; color: {{Theme.Hex(Theme.Primary)}}; }
+        .icon { font-size: 22pt; margin-top: 4px; }
+        .temp { font-size: 12pt; font-weight: bold; margin-top: 2px; color: {{Theme.Hex(Theme.Text)}}; }
+        .look { margin-top: 2px; font-size: 8.5pt; color: {{Theme.Hex(Theme.Text)}}; }
+        .rain { margin-top: 2px; font-size: 8.5pt; color: {{Theme.Hex(Theme.Muted)}}; }
+        .fc { margin-top: 6px; font-size: 8pt; color: {{Theme.Hex(Theme.Success)}}; }
+        .avg { margin-top: 6px; font-size: 8pt; color: {{Theme.Hex(Theme.Muted)}}; }
+        """;
+
+    /// <summary>Seçili yerin tanıtımı; yerin Vikipedi sayfası yoksa şehrinki gösterilir.</summary>
+    private void ShowWiki()
+    {
+        if (_tabs.SelectedTabPage != _tabPlaces) return;
+        _ = _wikiCard.ShowAsync(_placeView.GetFocusedRow() as Place, _current?.City);
     }
 
     // ---------- Eylemler
