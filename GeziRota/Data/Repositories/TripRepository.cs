@@ -194,13 +194,11 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
                 var airline = airlines[rnd.Next(airlines.Length)];
                 var dep = RoundTo5(day.AddHours(6 + i * (15.0 / count) + rnd.NextDouble() * 1.5));
                 var hours = 0.75 + km / 780.0;
-                var price = domestic ? 850 + km * 1.6 : 3200 + km * 2.1;
                 trips.Add(new Trip
                 {
                     Type = "Uçak", Company = airline,
                     Code = airline switch { "THY" => "TK", "Pegasus" => "PC", "AJet" => "VF", _ => "XQ" } + rnd.Next(100, 999),
                     DepartTime = dep, ArriveTime = RoundTo5(dep.AddHours(hours)),
-                    Price = Math.Round((decimal)(price * (0.8 + rnd.NextDouble() * 0.6)) / 10m) * 10m,
                     TotalSeats = 180
                 });
             }
@@ -218,7 +216,6 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
                 {
                     Type = "Otobüs", Company = firms[rnd.Next(firms.Length)], Code = "OT" + rnd.Next(1000, 9999),
                     DepartTime = dep, ArriveTime = RoundTo5(dep.AddHours(hours)),
-                    Price = Math.Round((decimal)((250 + km * 1.05) * (0.9 + rnd.NextDouble() * 0.25)) / 10m) * 10m,
                     TotalSeats = 40
                 });
             }
@@ -236,12 +233,46 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
                 {
                     Type = "Tren", Company = yht ? "TCDD YHT" : "TCDD Doğu Ekspresi", Code = (yht ? "YHT" : "DE") + rnd.Next(10, 99),
                     DepartTime = dep, ArriveTime = RoundTo5(dep.AddHours(hours)),
-                    Price = Math.Round((decimal)(yht ? 300 + km * 0.9 : 500 + km * 0.6) / 10m) * 10m,
                     TotalSeats = yht ? 400 : 220
                 });
             }
         }
+        foreach (var t in trips)
+            t.Price = FareCalculator.Estimate(t.Type, from, to, km, t.DepartTime, t.Code, DateTime.Today);
         return trips;
+    }
+
+    /// <summary>
+    /// Fiyat tahmini yenilendiğinde, önceden kaydedilmiş gelecek seferlerin tahmini fiyatlarını bir kez günceller.
+    /// Gerçek uçuş fiyatlarına ve alınmış biletlerin tutarına dokunmaz.
+    /// </summary>
+    public void RefreshEstimates()
+    {
+        if (Convert.ToInt32(Scalar("PRAGMA user_version")) >= FareCalculator.Version) return;
+
+        using var con = Open();
+        var prices = new List<(int id, decimal price)>();
+        using (var cmd = Command(con, "SELECT Id,Type,Code,FromCityId,ToCityId,DepartTime FROM Trips WHERE Source=$sim AND DepartTime >= $d",
+                   ("$sim", Trip.SimulatedSource), ("$d", ToDb(DateTime.Today))))
+        using (var r = cmd.ExecuteReader())
+            while (r.Read())
+            {
+                var (from, to) = (cities.GetById(r.GetInt32(3))!, cities.GetById(r.GetInt32(4))!);
+                prices.Add((r.GetInt32(0), FareCalculator.Estimate(r.GetString(1), from, to, cities.Distance(from, to),
+                    ParseDate(r.GetString(5)), r.GetString(2), DateTime.Today)));
+            }
+
+        using var tx = con.BeginTransaction();
+        foreach (var (id, price) in prices)
+        {
+            using var update = Command(con, "UPDATE Trips SET Price=$p WHERE Id=$i", ("$p", (double)price), ("$i", id));
+            update.Transaction = tx;
+            update.ExecuteNonQuery();
+        }
+        using var version = Command(con, $"PRAGMA user_version = {FareCalculator.Version}");
+        version.Transaction = tx;
+        version.ExecuteNonQuery();
+        tx.Commit();
     }
 
     private static DateTime RoundTo5(DateTime d) => new(d.Year, d.Month, d.Day, d.Hour, d.Minute / 5 * 5, 0);

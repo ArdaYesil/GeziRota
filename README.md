@@ -40,7 +40,10 @@ bu yüzden sohbete kişisel bilgi yazılmamalıdır. Uygulama Gemini'ye hesap ya
   sonra veritabanından gelir; böylece kota korunur. Anahtar yoksa, internet yoksa ya da istek başarısız olursa
   uygulamanın ürettiği örnek uçuşlar gösterilir ve ekranda kısa bir uyarı çıkar.
 - **Otobüs ve tren:** Bu firmaların herkese açık bir API'si olmadığı için seferler uygulama tarafından üretilir
-  (mesafeye göre süre ve fiyat, gerçek firma adları). Her seferin **Kaynak** sütununda "Ignav" ya da "Simülasyon" yazar.
+  (mesafeye göre süre, gerçek firma adları). Her seferin **Kaynak** sütununda "Ignav" ya da "Simülasyon" yazar.
+- **Tahmini fiyatlar** (`FareCalculator`) Aralık 2026 fiyatlarına göre ayarlanmıştır: otobüste bilet sitelerindeki güzergâh
+  aralıkları, trende TCDD tarifesi, uçakta iç hat tavan ücreti. Tablodaki güzergâhların dışında fiyat mesafeye göre hesaplanır.
+  Otobüs ve uçakta cuma, pazar, yaz ve bayram günleri daha pahalıdır. Bunlar tahmindir, firmanın güncel fiyatı değildir.
 - Tasarım: `IFlightProvider` arayüzü + `IgnavFlightProvider`; `TripRepository` sağlayıcıyı yapıcıdan alır,
   başka bir uçuş kaynağı eklemek için yalnızca yeni bir sınıf yazmak yeterlidir.
 
@@ -112,6 +115,7 @@ GeziRota/
   Services/AiService.cs         Model ve anahtar seçimi + AI Asistan sohbet istemcisi
   Services/WeatherService.cs    Gezi günlerinin hava durumu (Open-Meteo)
   Services/WikipediaService.cs  Yer ve şehir tanıtımı (Vikipedi)
+  Services/FareCalculator.cs    Gerçek fiyatı alınamayan seferlerin tahmini fiyatı
   Services/IgnavFlightProvider.cs   Gerçek uçuş fiyat ve saatleri (Ignav API)
   Services/AdminService.cs      Admin işlemleri: her yöntemde yetki kontrolü
   Services/PaymentService.cs    Demo ödeme, kart doğrulama (Luhn) ve taksit planı
@@ -136,7 +140,7 @@ GeziRota/
 - **Arayüzler ve çok biçimlilik:** `GeminiRecommendationService` ve `OfflineRecommendationService` aynı
   `IRecommendationService` arayüzünü uygular. `RecommendationEngine` hangisinin çalıştığını bilmeden önce
   birincili dener, hata olursa yedeğe geçer.
-- **Kalıtım ve soyut sınıflar:** `RepositoryBase` (6 repository), `RecommendationServiceBase` (2 öneri motoru),
+- **Kalıtım ve soyut sınıflar:** `RepositoryBase` (7 repository), `RecommendationServiceBase` (2 öneri motoru),
   `AccountViewBase` (Hesabım, Seferlerim, Rezervasyonlarım, Gezi Planlarım ve Admin Paneli ekranları) soyut taban sınıflardır; alt sınıflar
   `TableName`, `RecommendAsync`, `LoadData` gibi üyeleri override eder.
 - **Kapsülleme:** `TripRequest`, `CartItem` ve `TravelPlan` geçersiz değerleri (kişi sayısı, bütçe, tarih,

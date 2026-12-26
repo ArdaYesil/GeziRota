@@ -32,7 +32,9 @@ public static class AppServices
         Cities = cities;
         // Uçuşlar: anahtar girildiyse Ignav'dan gerçek veri, yoksa üretilen veri
         Flights = new IgnavFlightProvider(() => AppSettings.Current.FlightApiKey);
-        Trips = new TripRepository(cities, Flights);
+        var trips = new TripRepository(cities, Flights);
+        trips.RefreshEstimates();
+        Trips = trips;
         Hotels = new HotelRepository();
         Places = new PlaceRepository();
         Weather = new WeatherService();
