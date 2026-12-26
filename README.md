@@ -53,7 +53,7 @@ düşer ve üstte sarı bir uyarı gösterir; uygulama çalışmaya devam eder. 
 ## Hava durumu ve tanıtım
 
 - **Hava durumu:** Keşfet'te önerilen yer için gidilecek günlerin havası [Open-Meteo](https://open-meteo.com)'dan gelir (CC BY 4.0).
-  Sonraki 16 gün için tahmin, daha ilerisi için son 5 yılın aynı günlerinin ortalaması gösterilir ve hangisi olduğu yazar.
+  Bir güne tıklayınca o günün saatlik tahmini açılır. Tahmin en fazla 16 gün için yapılabilir; daha ileri günlerde "Hava durumu bilinmiyor" yazar.
 - **Tanıtım ve fotoğraf:** "Gezilecek yerler" sekmesinde seçilen yerin yazısı Türkçe [Vikipedi](https://tr.wikipedia.org)'den gelir (CC BY-SA 4.0).
 - İkisi de anahtar istemez. İnternet yoksa uygulama çalışmaya devam eder, yalnızca bu bölümlerde bilgi notu çıkar.
 

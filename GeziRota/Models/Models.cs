@@ -124,17 +124,27 @@ public class Place
 /// <summary>Vikipedi'den kısa tanıtım.</summary>
 public record WikiInfo(string Title, string Text, string PageUrl, byte[]? Image);
 
-/// <summary>Bir günün havası. Code doluysa tahmindir, boşsa geçmiş yılların ortalaması.</summary>
-public record WeatherDay(DateTime Date, double Max, double Min, int RainChance, int? Code)
+/// <summary>Bir saatin hava tahmini.</summary>
+public record WeatherHour(DateTime Time, double Temp, int RainChance, int Code)
 {
-    public bool IsForecast => Code != null;
+    public (string icon, string text) Look =>
+        Code == 0 && Time.Hour is (< 7 or >= 19) ? ("🌙", "Açık") : WeatherDay.Describe(Code);
+}
 
-    /// <summary>WMO hava kodunun ya da ortalamanın simgesi ve kısa açıklaması.</summary>
-    public (string icon, string text) Look => Code switch
+/// <summary>Bir günün hava tahmini. Tahmin yapılamayan günlerde Code boştur.</summary>
+public record WeatherDay(DateTime Date, double Max, double Min, int RainChance, int? Code, List<WeatherHour> Hours)
+{
+    public bool IsKnown => Code != null;
+    public (string icon, string text) Look => Describe(Code);
+
+    public static WeatherDay Unknown(DateTime date) => new(date, 0, 0, 0, null, []);
+
+    /// <summary>WMO hava kodunun simgesi ve kısa açıklaması.</summary>
+    public static (string icon, string text) Describe(int? code) => code switch
     {
+        null => ("❔", "Hava durumu bilinmiyor"),
         0 => ("☀", "Açık"),
         1 or 2 => ("⛅", "Parçalı bulutlu"),
-        3 => ("☁", "Bulutlu"),
         45 or 48 => ("🌫", "Sisli"),
         >= 51 and <= 57 => ("🌦", "Çisenti"),
         >= 61 and <= 67 => ("🌧", "Yağmurlu"),
@@ -142,9 +152,6 @@ public record WeatherDay(DateTime Date, double Max, double Min, int RainChance, 
         >= 80 and <= 82 => ("🌧", "Sağanak"),
         85 or 86 => ("❄", "Kar sağanağı"),
         >= 95 => ("⛈", "Gök gürültülü"),
-        null when RainChance >= 50 => Max <= 2 ? ("❄", "Genelde karlı") : ("🌧", "Genelde yağışlı"),
-        null when RainChance >= 25 => ("⛅", "Ara ara yağışlı"),
-        null => ("☀", "Genelde kuru"),
         _ => ("☁", "Bulutlu")
     };
 }

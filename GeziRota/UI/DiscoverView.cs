@@ -48,6 +48,8 @@ public class DiscoverView : XtraUserControl
     private CancellationTokenSource? _weatherCts;
     private string _packageTemplate = "";
     private const string WeatherSlot = "<!--hava-->";
+    private List<WeatherDay> _weatherDays = new();
+    private DateTime? _openDay;   // saatleri açık olan gün
     private readonly XtraTabPage _tabPlaces = new() { Text = "📍 Gezilecek yerler" };
     private readonly XtraTabPage _tabPackage = new() { Text = "🎁 Paket" };
     private readonly XtraTabPage _tabPlan = new() { Text = "🗺 Gezi planı" };
@@ -216,6 +218,15 @@ public class DiscoverView : XtraUserControl
 
         _weatherHtml.HtmlTemplate.Styles = WeatherCss;
         _weatherHtml.HtmlTemplate.Template = WeatherMessage("Önce bir öneri al; gideceğin günlerin hava durumu burada görünür.");
+        _weatherHtml.ElementMouseClick += (_, e) =>
+        {
+            for (var el = e.Element; el != null; el = el.ParentElement)
+                if (el.Id.StartsWith("gun-") && int.TryParse(el.Id[4..], out var i) && i < _weatherDays.Count)
+                {
+                    ToggleDay(_weatherDays[i]);
+                    return;
+                }
+        };
         _tabWeather.Controls.Add(_weatherHtml);
         _tabWeather.Controls.Add(OsmFooter("Hava durumu verisi: Open-Meteo.com (CC BY 4.0)"));
 
@@ -542,8 +553,9 @@ public class DiscoverView : XtraUserControl
         {
             var days = await AppServices.Weather.GetAsync(city, start, end, cts.Token);
             if (cts.IsCancellationRequested || IsDisposed) return;   // bu arada başka yer seçildi
-            if (days.Count == 0) throw new HttpRequestException("Boş yanıt");
-            _weatherHtml.HtmlTemplate.Template = WeatherTemplate(city, days);
+            _weatherDays = days;
+            _openDay = null;
+            _weatherHtml.HtmlTemplate.Template = WeatherTemplate(city, days, null);
             SetPackageWeather(WeatherSummary(days));
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
@@ -555,31 +567,55 @@ public class DiscoverView : XtraUserControl
         }
     }
 
-    private static string WeatherSummary(List<WeatherDay> days)
+    /// <summary>Tıklanan günün saatlerini açar; aynı güne yeniden tıklanınca kapatır.</summary>
+    private void ToggleDay(WeatherDay day)
     {
-        var rainy = days.Count(d => d.RainChance >= 50);
-        var source = days.All(d => d.IsForecast) ? "tahmin" : days.Any(d => d.IsForecast) ? "tahmin + geçmiş yılların ortalaması" : "geçmiş yılların ortalaması";
-        return $"Gideceğin günlerde hava {days.Min(d => d.Min):0}° ile {days.Max(d => d.Max):0}° arasında, " +
-               (rainy > 0 ? $"{rainy} gün yağış olasılığı yüksek"
-                   : days.Any(d => d.RainChance >= 25 || d.Code >= 51) ? "ara ara yağış olabilir" : "yağış beklenmiyor") + $" ({source}).";
+        if (!day.IsKnown || _current == null) return;
+        _openDay = _openDay == day.Date ? null : day.Date;
+        _weatherHtml.HtmlTemplate.Template = WeatherTemplate(_current.City, _weatherDays, _openDay);
     }
 
-    private static string WeatherTemplate(City city, List<WeatherDay> days)
+    private static string WeatherSummary(List<WeatherDay> days)
+    {
+        var known = days.Where(d => d.IsKnown).ToList();
+        if (known.Count == 0)
+            return "Bu tarihler için hava durumu bilinmiyor. Tahmin en fazla 16 gün önceden yapılabiliyor.";
+        var rainy = known.Count(d => d.RainChance >= 50);
+        return $"Gideceğin günlerde hava {known.Min(d => d.Min):0}° ile {known.Max(d => d.Max):0}° arasında, " +
+               (rainy > 0 ? $"{rainy} gün yağış olasılığı yüksek"
+                   : known.Any(d => d.RainChance >= 25 || d.Code >= 51) ? "ara ara yağış olabilir" : "yağış beklenmiyor") + "." +
+               (known.Count < days.Count ? $" {days.Count - known.Count} günün hava durumu henüz bilinmiyor." : "");
+    }
+
+    private static string WeatherTemplate(City city, List<WeatherDay> days, DateTime? openDay)
     {
         var sb = new StringBuilder($"<div class='wrap'><div class='head'>{H(city.Name)} · {days[0].Date:dd MMMM} – {days[^1].Date:dd MMMM yyyy}</div>");
-        sb.Append($"<div class='note'>{H(WeatherSummary(days))}</div><div class='days'>");
-        foreach (var d in days)
+        sb.Append($"<div class='note'>{H(WeatherSummary(days))}</div>");
+
+        // Saatler günlerin üstünde açılır ki uzun gezilerde de kaydırmadan görünsün
+        if (days.FirstOrDefault(d => d.Date == openDay) is { } open)
         {
-            var (icon, text) = d.Look;
-            sb.Append($"<div class='day'><div class='date'>{d.Date:dd MMM ddd}</div><div class='icon'>{icon}</div>")
-              .Append($"<div class='temp'>{d.Max:0}° / {d.Min:0}°</div><div class='look'>{H(text)}</div>")
-              .Append($"<div class='rain'>Yağış %{d.RainChance}</div>")
-              .Append($"<div class='{(d.IsForecast ? "fc" : "avg")}'>{(d.IsForecast ? "Tahmin" : "Ortalama")}</div></div>");
+            sb.Append($"<div class='hourbox'><div class='date'>{open.Date:dd MMMM dddd} · saat saat</div><div class='hours'>");
+            foreach (var h in open.Hours)
+                sb.Append($"<div class='hour'><div class='time'>{h.Time:HH:mm}</div><div class='hicon'>{h.Look.icon}</div>")
+                  .Append($"<div class='htemp'>{h.Temp:0}°</div><div class='rain'>%{h.RainChance}</div></div>");
+            sb.Append("</div><div class='look'>Yüzdeler yağış olasılığıdır. Saatler gidilen yerin yerel saatidir.</div></div>");
         }
-        sb.Append("</div>");
-        if (days.Any(d => !d.IsForecast))
-            sb.Append("<div class='note'>Hava tahmini en fazla 16 gün sonrası için yapılabiliyor. \"Ortalama\" yazan günlerde son 5 yılın aynı tarihleri gösterilir; tarih yaklaşınca tahmine döner.</div>");
-        return sb.Append("</div>").ToString();
+        else if (days.Any(d => d.IsKnown))
+            sb.Append("<div class='note'>Saat saat görmek için bir güne tıkla.</div>");
+
+        sb.Append("<div class='days'>");
+        for (var i = 0; i < days.Count; i++)
+        {
+            var d = days[i];
+            var (icon, text) = d.Look;
+            sb.Append($"<div id='gun-{i}' class='{(d.Date == openDay ? "daysel" : d.IsKnown ? "day" : "dayoff")}'><div class='date'>{d.Date:dd MMM ddd}</div><div class='icon'>{icon}</div>");
+            if (d.IsKnown) sb.Append($"<div class='temp'>{d.Max:0}° / {d.Min:0}°</div>");
+            sb.Append($"<div class='look'>{H(text)}</div>");
+            if (d.IsKnown) sb.Append($"<div class='rain'>Yağış %{d.RainChance}</div>");
+            sb.Append("</div>");
+        }
+        return sb.Append("</div></div>").ToString();
     }
 
     private static string WeatherCss => $$"""
@@ -588,14 +624,23 @@ public class DiscoverView : XtraUserControl
         .note { margin-top: 6px; color: {{Theme.Hex(Theme.Muted)}}; }
         .days { display: flex; flex-direction: row; flex-wrap: wrap; margin-top: 14px; }
         .day { width: 122px; margin: 0 10px 10px 0; padding: 10px 8px; border-radius: 10px; text-align: center;
-               background-color: white; border: 1px solid {{Theme.Hex(Theme.Border)}}; }
+               background-color: white; border: 1px solid {{Theme.Hex(Theme.Border)}}; cursor: pointer; }
+        .day:hover { border: 1px solid {{Theme.Hex(Theme.Primary)}}; }
+        .daysel { width: 122px; margin: 0 10px 10px 0; padding: 10px 8px; border-radius: 10px; text-align: center;
+               background-color: {{Theme.Hex(Theme.PrimaryLight)}}; border: 1px solid {{Theme.Hex(Theme.Primary)}}; cursor: pointer; }
+        .dayoff { width: 122px; margin: 0 10px 10px 0; padding: 10px 8px; border-radius: 10px; text-align: center;
+               border: 1px solid {{Theme.Hex(Theme.Border)}}; }
         .date { font-weight: bold; color: {{Theme.Hex(Theme.Primary)}}; }
         .icon { font-size: 22pt; margin-top: 4px; }
         .temp { font-size: 12pt; font-weight: bold; margin-top: 2px; color: {{Theme.Hex(Theme.Text)}}; }
         .look { margin-top: 2px; font-size: 8.5pt; color: {{Theme.Hex(Theme.Text)}}; }
         .rain { margin-top: 2px; font-size: 8.5pt; color: {{Theme.Hex(Theme.Muted)}}; }
-        .fc { margin-top: 6px; font-size: 8pt; color: {{Theme.Hex(Theme.Success)}}; }
-        .avg { margin-top: 6px; font-size: 8pt; color: {{Theme.Hex(Theme.Muted)}}; }
+        .hourbox { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background-color: white; border: 1px solid {{Theme.Hex(Theme.Border)}}; }
+        .hours { display: flex; flex-direction: row; flex-wrap: wrap; margin-top: 8px; }
+        .hour { width: 52px; margin: 0 2px 8px 0; text-align: center; }
+        .time { font-size: 8.5pt; color: {{Theme.Hex(Theme.Muted)}}; }
+        .hicon { font-size: 14pt; margin-top: 2px; }
+        .htemp { font-weight: bold; margin-top: 2px; color: {{Theme.Hex(Theme.Text)}}; }
         """;
 
     /// <summary>Seçili yerin tanıtımı; yerin Vikipedi sayfası yoksa şehrinki gösterilir.</summary>
