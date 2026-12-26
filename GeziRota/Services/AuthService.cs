@@ -29,11 +29,13 @@ public sealed record PasswordHash(string Hash, string Salt)
 }
 
 /// <summary>Hatanın ait olduğu form alanı.</summary>
-public enum AuthField { None, Name, Email, EmailTaken, Password, CurrentPassword }
+public enum AuthField { None, Name, Email, EmailTaken, Password, CurrentPassword, Code }
 
 /// <summary>Kayıt, giriş, oturumdaki kullanıcı ve profil işlemleri.</summary>
-public sealed class AuthService(IUserRepository users) : IAuthService
+public sealed class AuthService(IUserRepository users, IMailSender mail, EmailCodes? emailCodes = null) : IAuthService
 {
+    private readonly EmailCodes _codes = emailCodes ?? new EmailCodes();
+
     public User? CurrentUser { get; private set; }
     public bool IsLoggedIn => CurrentUser != null;
     public event EventHandler? SessionChanged;
@@ -41,15 +43,75 @@ public sealed class AuthService(IUserRepository users) : IAuthService
     /// <summary>Son hatanın hangi alanla ilgili olduğu (ekran o alanı işaretler).</summary>
     public AuthField LastErrorField { get; private set; }
 
-    public bool Register(string fullName, string email, string password, out string error)
+    public bool UsesEmailCodes => mail.IsConfigured;
+
+    private const string WrongCode = "Kod hatalı ya da süresi dolmuş. E-postandaki son kodu yaz ya da yeni kod iste.";
+
+    public async Task<string?> SendCodeAsync(CodePurpose purpose, string email, bool resend = false)
+    {
+        email = email.Trim();
+        if (!mail.IsConfigured) return "Bu bilgisayarda e-posta gönderimi kapalı. Yöneticiye başvur.";
+        if (!IsValidEmail(email)) return "E-posta adresi geçerli görünmüyor (örnek: ad@ornek.com).";
+
+        var owner = users.FindByEmail(email)?.user;
+        var allowed = purpose switch
+        {
+            CodePurpose.Register => owner == null,
+            CodePurpose.ResetPassword => owner?.EmailState == EmailState.Verified,
+            _ => CurrentUser != null && (owner == null || owner.Id == CurrentUser.Id && owner.EmailState != EmailState.NoMail)
+        };
+        // Şifre sıfırlamada adresin kayıtlı olup olmadığı söylenmez: e-posta gitmese de aynı ekran açılır
+        if (!allowed && purpose != CodePurpose.ResetPassword) return "Bu adrese kod gönderilemiyor.";
+
+        if (!resend && _codes.SentJustNow(purpose, email)) return null;
+        if (_codes.Create(purpose, email, out var error) is not { } code) return error;
+        if (!allowed) return null;
+
+        try
+        {
+            var reason = purpose switch
+            {
+                CodePurpose.Register => "GeziRota hesabını açmak",
+                CodePurpose.ResetPassword => "GeziRota şifreni yenilemek",
+                _ => "GeziRota hesabındaki e-posta adresini onaylamak"
+            };
+            await mail.SendAsync(email, $"GeziRota doğrulama kodun: {code}",
+                $"Merhaba,\n\n{reason} için doğrulama kodun:\n\n{code}\n\nKod {EmailCodes.Lifetime.TotalMinutes:0} dakika geçerlidir. Kimseyle paylaşma.\n" +
+                "Bu isteği sen yapmadıysan bu e-postayı dikkate alma.\n\nGeziRota");
+            return null;
+        }
+        catch (MailSendException ex)
+        {
+            _codes.Cancel(purpose, email);
+            return ex.Message;
+        }
+    }
+
+    public bool CheckRegistration(string fullName, string email, string password, out string error)
     {
         LastErrorField = AuthField.None;
-        fullName = fullName.Trim();
-        email = email.Trim();
-        if (!ValidateProfile(fullName, email, null, out error)) return false;
-        if (!ValidatePassword(password, out error)) return false;
+        return ValidateProfile(fullName.Trim(), email.Trim(), null, out error) && ValidatePassword(password, out error);
+    }
 
-        users.Add(fullName, email, PasswordHash.Create(password));
+    public bool Register(string fullName, string email, string password, out string error, string? code = null)
+    {
+        if (!CheckRegistration(fullName, email, password, out error)) return false;
+        var verified = mail.IsConfigured;
+        if (verified && !_codes.Verify(CodePurpose.Register, email, code)) return Fail(AuthField.Code, WrongCode, out error);
+
+        users.Add(fullName.Trim(), email.Trim(), PasswordHash.Create(password), verified ? EmailState.Verified : EmailState.Unverified);
+        return true;
+    }
+
+    public bool ResetPassword(string email, string code, string newPassword, out string error)
+    {
+        LastErrorField = AuthField.None;
+        if (!ValidatePassword(newPassword, out error)) return false;
+        if (!_codes.Verify(CodePurpose.ResetPassword, email, code)
+            || users.FindByEmail(email) is not { user.EmailState: EmailState.Verified } found)
+            return Fail(AuthField.Code, WrongCode, out error);
+
+        users.UpdatePassword(found.user.Id, PasswordHash.Create(newPassword));
         return true;
     }
 
@@ -74,7 +136,7 @@ public sealed class AuthService(IUserRepository users) : IAuthService
         SessionChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public bool UpdateProfile(string fullName, string email, out string error)
+    public bool UpdateProfile(string fullName, string email, out string error, string? code = null)
     {
         LastErrorField = AuthField.None;
         if (CurrentUser == null) { error = "Önce giriş yapmalısın."; return false; }
@@ -82,8 +144,18 @@ public sealed class AuthService(IUserRepository users) : IAuthService
         email = email.Trim();
         if (!ValidateProfile(fullName, email, CurrentUser.Id, out error)) return false;
 
-        users.UpdateProfile(CurrentUser.Id, fullName, email);
-        CurrentUser = new User { Id = CurrentUser.Id, FullName = fullName, Email = email, IsAdmin = CurrentUser.IsAdmin };
+        var state = CurrentUser.EmailState;
+        var changed = !email.Equals(CurrentUser.Email, StringComparison.OrdinalIgnoreCase);
+        if (code != null || changed && mail.IsConfigured)
+        {
+            if (code == null) return Fail(AuthField.Code, "Yeni adresini kodla onayla.", out error);
+            if (!_codes.Verify(CodePurpose.ConfirmEmail, email, code)) return Fail(AuthField.Code, WrongCode, out error);
+            state = EmailState.Verified;
+        }
+        else if (changed) state = EmailState.Unverified;
+
+        users.UpdateProfile(CurrentUser.Id, fullName, email, state);
+        CurrentUser = new User { Id = CurrentUser.Id, FullName = fullName, Email = email, IsAdmin = CurrentUser.IsAdmin, EmailState = state };
         SessionChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
@@ -114,12 +186,16 @@ public sealed class AuthService(IUserRepository users) : IAuthService
         if (fullName.Length == 0) return Fail(AuthField.Name, "Adını ve soyadını yaz.", out error);
         if (fullName.Length < 3) return Fail(AuthField.Name, "Ad soyad en az 3 karakter olmalı.", out error);
         if (email.Length == 0) return Fail(AuthField.Email, "E-posta adresini yaz.", out error);
-        if (!MailAddress.TryCreate(email, out _) || !email.Contains('.'))
+        if (!IsValidEmail(email))
             return Fail(AuthField.Email, "E-posta adresi geçerli görünmüyor (örnek: ad@ornek.com).", out error);
         if (users.EmailExists(email, userId))
             return Fail(AuthField.EmailTaken, "Bu e-posta adresiyle zaten bir hesap var.", out error);
         return true;
     }
+
+    /// <summary>Yalnızca adresin kendisi kabul edilir; "Ad &lt;adres&gt;" biçimi değil.</summary>
+    public static bool IsValidEmail(string email) =>
+        MailAddress.TryCreate(email, out var parsed) && parsed.Address == email && parsed.Host.Contains('.');
 
     /// <summary>Şifre kuralları: en az 6 karakter, en az bir harf ve bir rakam.</summary>
     public static (bool length, bool letter, bool digit) PasswordRules(string password) =>

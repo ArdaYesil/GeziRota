@@ -23,6 +23,25 @@ public class LoginView : XtraUserControl
     private readonly FormFeedback _loginFeedback = new();
     private readonly FormFeedback _regFeedback = new();
 
+    // E-posta kodu adımları: aynı sayfada, sekmelerin yerine açılır
+    private readonly TextEdit _code = new();
+    private readonly TextEdit _forgotEmail = new();
+    private readonly TextEdit _resetCode = new();
+    private readonly TextEdit _resetPass = new();
+    private readonly TextEdit _resetPass2 = new();
+    private readonly LabelControl _codeInfo = InfoLabel();
+    private readonly LabelControl _resetInfo = InfoLabel();
+    private readonly FormFeedback _codeFeedback = new();
+    private readonly FormFeedback _forgotFeedback = new();
+    private readonly FormFeedback _resetFeedback = new();
+    private readonly XtraTabPage _loginPage = new() { Text = "Giriş Yap" };
+    private readonly XtraTabPage _regPage = new() { Text = "Kayıt Ol" };
+    private readonly XtraTabPage _codePage = new() { Text = "E-postanı Doğrula", PageVisible = false };
+    private readonly XtraTabPage _forgotPage = new() { Text = "Şifremi Unuttum", PageVisible = false };
+    private readonly XtraTabPage _resetPage = new() { Text = "Yeni Şifre", PageVisible = false };
+    private bool _sending;
+    private int _visit;   // sayfa her açıldığında artar; önceki açılıştan kalan gönderim sonucu yok sayılır
+
     private readonly PanelControl _hero = new() { Dock = DockStyle.Left, BorderStyle = BorderStyles.NoBorder };
     private readonly PanelControl _heroBox = new() { BorderStyle = BorderStyles.NoBorder };
     private readonly PanelControl _formSide = new() { Dock = DockStyle.Fill, BorderStyle = BorderStyles.NoBorder };
@@ -68,25 +87,24 @@ public class LoginView : XtraUserControl
         {
             if (link != "login") return;
             _loginEmail.Text = _regEmail.Text;
-            _tabs.SelectedTabPageIndex = 0;
-            _loginFeedback.Clear();
+            ShowPage(_loginPage);
             BeginInvoke(() => _loginPass.Focus());
         };
         _regPass2.Properties.NullValuePrompt = "Şifreni tekrar yaz";
         _regName.Properties.NullValuePrompt = "Adın ve soyadın";
 
-        var loginPage = new XtraTabPage { Text = "Giriş Yap" };
-        loginPage.Controls.Add(BuildLayout(_loginFeedback, Ui.Button("Giriş Yap", (_, _) => DoLogin(), true),
+        _loginPage.Controls.Add(BuildLayout(_loginFeedback, Ui.Button("Giriş Yap", (_, _) => DoLogin(), true), null,
+            Links(("Şifremi unuttum", OpenForgot)),
             ("E-posta", _loginEmail), ("Şifre", _loginPass)));
-        var regPage = new XtraTabPage { Text = "Kayıt Ol" };
-        var regLayout = BuildLayout(_regFeedback, Ui.AccentButton("Hesap Oluştur", (_, _) => DoRegister()),
+        var regLayout = BuildLayout(_regFeedback, Ui.AccentButton("Hesap Oluştur", (_, _) => DoRegister()), null, null,
             ("Ad Soyad", _regName), ("E-posta", _regEmail), ("Şifre", _regPass), ("Şifre (tekrar)", _regPass2));
         // Şifre kuralları, şifre tekrarı alanının altında canlı gösterilir
         var hint = new PasswordHint(_regPass, _regPass2);
         hint.AddBelow(regLayout, regLayout.Root.Items.OfType<DevExpress.XtraLayout.LayoutControlItem>().First(i => i.Control == _regPass2));
-        regPage.Controls.Add(regLayout);
-        _tabs.TabPages.AddRange([loginPage, regPage]);
-        _tabs.SelectedPageChanged += (_, _) => { _loginFeedback.Clear(); _regFeedback.Clear(); };
+        _regPage.Controls.Add(regLayout);
+        BuildCodePages();
+        _tabs.TabPages.AddRange([_loginPage, _regPage, _codePage, _forgotPage, _resetPage]);
+        _tabs.SelectedPageChanged += (_, _) => ClearFeedback();
 
         BuildHero();
         BuildForm();
@@ -96,6 +114,160 @@ public class LoginView : XtraUserControl
 
         _loginPass.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) DoLogin(); };
         _regPass2.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) DoRegister(); };
+    }
+
+    // ---------- E-posta kodu adımları
+
+    private void BuildCodePages()
+    {
+        foreach (var t in new[] { _code, _resetCode })
+        {
+            t.Properties.NullValuePrompt = "6 haneli kod";
+            t.Properties.MaxLength = 10;
+        }
+        _resetPass.Properties.UseSystemPasswordChar = _resetPass2.Properties.UseSystemPasswordChar = true;
+        _resetPass.Properties.NullValuePrompt = "En az 6 karakter, harf + rakam";
+        _resetPass2.Properties.NullValuePrompt = "Yeni şifreni tekrar yaz";
+        _forgotEmail.Properties.NullValuePrompt = "ornek@eposta.com";
+        _codeFeedback.Watch(_code);
+        _forgotFeedback.Watch(_forgotEmail);
+        _resetFeedback.Watch(_resetCode, _resetPass, _resetPass2);
+
+        _codePage.Controls.Add(BuildLayout(_codeFeedback, Ui.AccentButton("Onayla ve Hesabı Aç", (_, _) => FinishRegister()), _codeInfo,
+            Links(("Yeni kod gönder", () => SendRegisterCode(resend: true)), ("Bilgileri düzelt", () => ShowPage(_regPage))),
+            ("Doğrulama kodu", _code)));
+
+        var forgotInfo = InfoLabel();
+        forgotInfo.Text = "Hesabının e-posta adresini yaz, şifreni yenilemen için 6 haneli bir kod gönderelim.";
+        _forgotPage.Controls.Add(BuildLayout(_forgotFeedback, Ui.Button("Kod Gönder", (_, _) => SendResetCode(resend: false), true), forgotInfo,
+            Links(("Girişe dön", () => ShowPage(_loginPage))),
+            ("E-posta", _forgotEmail)));
+
+        var resetLayout = BuildLayout(_resetFeedback, Ui.Button("Şifreyi Yenile", (_, _) => FinishReset(), true), _resetInfo,
+            Links(("Yeni kod gönder", () => SendResetCode(resend: true)), ("Girişe dön", () => ShowPage(_loginPage))),
+            ("Doğrulama kodu", _resetCode), ("Yeni şifre", _resetPass), ("Yeni şifre (tekrar)", _resetPass2));
+        new PasswordHint(_resetPass, _resetPass2).AddBelow(resetLayout, resetLayout.GetItemByControl(_resetPass2));
+        _resetPage.Controls.Add(resetLayout);
+
+        _code.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) FinishRegister(); };
+        _forgotEmail.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) SendResetCode(resend: false); };
+        _resetPass2.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) FinishReset(); };
+    }
+
+    private static LabelControl InfoLabel()
+    {
+        var l = new LabelControl { AutoSizeMode = LabelAutoSizeMode.Vertical, Padding = Theme.Px(0, 4, 0, 6) };
+        l.Appearance.ForeColor = Theme.Muted;
+        l.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
+        l.Appearance.Options.UseForeColor = true;
+        return l;
+    }
+
+    /// <summary>Düğmenin altındaki küçük bağlantılar.</summary>
+    private static LabelControl Links(params (string text, Action click)[] links)
+    {
+        var l = new LabelControl
+        {
+            AllowHtmlString = true, AutoSizeMode = LabelAutoSizeMode.Vertical, Padding = Theme.Px(2, 6, 0, 0),
+            Text = string.Join("      ", links.Select((x, i) => $"<href={i}>{x.text}</href>"))
+        };
+        l.HyperlinkClick += (_, e) => links[int.Parse(e.Link)].click();
+        return l;
+    }
+
+    /// <summary>Giriş ve Kayıt sekmeleri birlikte görünür; kod adımlarında yalnızca o adımın sayfası kalır.</summary>
+    private void ShowPage(XtraTabPage page)
+    {
+        page.PageVisible = true;
+        _tabs.SelectedTabPage = page;
+        var main = page == _loginPage || page == _regPage;
+        foreach (XtraTabPage p in _tabs.TabPages)
+            p.PageVisible = p == page || main && (p == _loginPage || p == _regPage);
+        ClearFeedback();
+    }
+
+    private void ClearFeedback()
+    {
+        foreach (var f in new[] { _loginFeedback, _regFeedback, _codeFeedback, _forgotFeedback, _resetFeedback }) f.Clear();
+    }
+
+    /// <summary>Kod gönderir; gönderilirken form kapalı kalır. Sonuç yalnızca kullanıcı hâlâ bu sayfadaysa işlenir.</summary>
+    private async void SendCode(CodePurpose purpose, string email, bool resend, FormFeedback feedback, Action sent)
+    {
+        if (_sending) return;
+        _sending = true;
+        var visit = _visit;
+        ClearFeedback();
+        _tabs.Enabled = false;
+        string? error;
+        try { error = await AppServices.Auth.SendCodeAsync(purpose, email, resend); }
+        finally { _sending = false; _tabs.Enabled = true; }
+        if (IsDisposed || visit != _visit) return;
+        if (error != null) feedback.Error("Kod gönderilemedi", error);
+        else sent();
+    }
+
+    private void SendRegisterCode(bool resend)
+    {
+        var email = _regEmail.Text.Trim();
+        SendCode(CodePurpose.Register, email, resend, resend ? _codeFeedback : _regFeedback, () =>
+        {
+            _codeInfo.Text = $"{email} adresine 6 haneli bir kod gönderdik. Kod {EmailCodes.Lifetime.TotalMinutes:0} dakika geçerli. Görünmüyorsa spam klasörüne bak.";
+            _code.Text = "";
+            ShowPage(_codePage);
+            if (resend) _codeFeedback.Success("Yeni kod gönderildi", "Önceki kod artık geçerli değil.");
+            _code.Focus();
+        });
+    }
+
+    private void FinishRegister()
+    {
+        _codeFeedback.Clear();
+        if (AppServices.Auth.Register(_regName.Text, _regEmail.Text, _regPass.Text, out var error, _code.Text)) { Welcome(); return; }
+        _codeFeedback.Error("Hesap açılamadı", error);
+    }
+
+    private void OpenForgot()
+    {
+        _forgotEmail.Text = _loginEmail.Text.Trim();
+        ShowPage(_forgotPage);
+        if (!AppServices.Auth.UsesEmailCodes)
+            _forgotFeedback.Error("E-posta gönderimi kapalı", "Bu bilgisayarda kod gönderilemiyor. Yönetici sana geçici şifre oluşturabilir.");
+        BeginInvoke(() => _forgotEmail.Focus());
+    }
+
+    private void SendResetCode(bool resend)
+    {
+        var email = _forgotEmail.Text.Trim();
+        SendCode(CodePurpose.ResetPassword, email, resend, resend ? _resetFeedback : _forgotFeedback, () =>
+        {
+            // Adresin kayıtlı olup olmadığı bilerek söylenmez
+            _resetInfo.Text = $"{email} doğrulanmış bir hesaba aitse 6 haneli kod gönderildi. Görünmüyorsa spam klasörüne bak.";
+            _resetCode.Text = _resetPass.Text = _resetPass2.Text = "";
+            ShowPage(_resetPage);
+            if (resend) _resetFeedback.Success("Yeni kod istendi", "Önceki kod artık geçerli değil.");
+            _resetCode.Focus();
+        });
+    }
+
+    private void FinishReset()
+    {
+        _resetFeedback.Clear();
+        if (_resetPass.Text != _resetPass2.Text)
+        {
+            _resetFeedback.Error("Şifreler eşleşmiyor", "\"Yeni şifre\" ve \"Yeni şifre (tekrar)\" alanlarına aynı şifreyi yaz.");
+            return;
+        }
+        if (!AppServices.Auth.ResetPassword(_forgotEmail.Text, _resetCode.Text, _resetPass.Text, out var error))
+        {
+            _resetFeedback.Error("Şifre yenilenemedi", error);
+            return;
+        }
+        _loginEmail.Text = _forgotEmail.Text.Trim();
+        _loginPass.Text = _resetCode.Text = _resetPass.Text = _resetPass2.Text = "";
+        ShowPage(_loginPage);
+        _loginFeedback.Success("Şifren yenilendi", "Yeni şifrenle giriş yapabilirsin.");
+        BeginInvoke(() => _loginPass.Focus());
     }
 
     // ---------- Sol: tanıtım bölümü
@@ -197,18 +369,19 @@ public class LoginView : XtraUserControl
     public void Prepare(string? reason, bool register = false)
     {
         _reason.Text = "🔒  " + (reason ?? "Giriş yapınca seferlerin, rezervasyonların, gezi planların ve ayarların açılır.");
-        _loginPass.Text = _regPass.Text = _regPass2.Text = "";
-        _loginFeedback.Clear();
-        _regFeedback.Clear();
-        _tabs.SelectedTabPageIndex = register ? 1 : 0;
+        _visit++;
+        _loginPass.Text = _regPass.Text = _regPass2.Text = _code.Text = _resetCode.Text = _resetPass.Text = _resetPass2.Text = "";
+        ShowPage(register ? _regPage : _loginPage);
         Arrange();
         BeginInvoke(() => (register ? _regName : _loginEmail).Focus());
     }
 
-    private static LayoutControl BuildLayout(FormFeedback feedback, SimpleButton button, params (string caption, Control editor)[] fields)
+    private static LayoutControl BuildLayout(FormFeedback feedback, SimpleButton button, LabelControl? info, LabelControl? links,
+        params (string caption, Control editor)[] fields)
     {
         var lc = new LayoutControl { Dock = DockStyle.Fill };
         lc.Root.GroupBordersVisible = false;
+        if (info != null) lc.Root.AddItem("", info).TextVisible = false;
         foreach (var (caption, editor) in fields)
         {
             var item = lc.Root.AddItem(caption, editor);
@@ -220,6 +393,7 @@ public class LoginView : XtraUserControl
         bi.SizeConstraintsType = SizeConstraintsType.Custom;
         bi.MinSize = Theme.Scaled(100, 42);
         bi.MaxSize = Theme.Scaled(0, 42);
+        if (links != null) lc.Root.AddItem("", links).TextVisible = false;
         lc.Root.AddItem(new EmptySpaceItem());
         return lc;
     }
@@ -250,7 +424,10 @@ public class LoginView : XtraUserControl
             _regFeedback.Error("Şifreler eşleşmiyor", "\"Şifre\" ve \"Şifre (tekrar)\" alanlarına aynı şifreyi yaz.");
             return;
         }
-        if (!AppServices.Auth.Register(_regName.Text, _regEmail.Text, _regPass.Text, out var error))
+        // E-posta gönderimi açıksa hesap, adrese gelen kod onaylanınca açılır; kapalıysa hemen açılır
+        var useCode = AppServices.Auth.UsesEmailCodes;
+        if (!(useCode ? AppServices.Auth.CheckRegistration(_regName.Text, _regEmail.Text, _regPass.Text, out var error)
+                      : AppServices.Auth.Register(_regName.Text, _regEmail.Text, _regPass.Text, out error)))
         {
             switch (AppServices.Auth.LastErrorField)
             {
@@ -274,6 +451,12 @@ public class LoginView : XtraUserControl
             }
             return;
         }
+        if (useCode) SendRegisterCode(resend: false);
+        else Welcome();
+    }
+
+    private void Welcome()
+    {
         AppServices.Auth.Login(_regEmail.Text, _regPass.Text, out _);
         Ui.Info(FindForm(), $"Hoş geldin {AppServices.Auth.CurrentUser?.FullName}! Hesabın oluşturuldu.");
         _regName.Text = _regEmail.Text = "";

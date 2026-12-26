@@ -101,6 +101,9 @@ public static class Database
         // Admin yetkisi (yalnızca veritabanından ya da admin panelinden verilir) ve seferin durumu (Aktif / İptal)
         AddColumnIfMissing(con, "Users", "IsAdmin", "INTEGER NOT NULL DEFAULT 0");
         AddColumnIfMissing(con, "Trips", "Status", "TEXT NOT NULL DEFAULT 'Aktif'");
+        // E-posta doğrulaması. Bu özellikten önce açılan üye hesaplarının adresleri uydurma olabilir: onlara e-posta gönderilmez (2)
+        if (AddColumnIfMissing(con, "Users", "EmailState", "INTEGER NOT NULL DEFAULT 0"))
+            Exec(con, "UPDATE Users SET EmailState = 2 WHERE IsAdmin = 0");
         // Otelin kaynağı (Örnek / OpenStreetMap) ve konumu
         AddColumnIfMissing(con, "Hotels", "Source", "TEXT NOT NULL DEFAULT 'Örnek'");
         AddColumnIfMissing(con, "Hotels", "Lat", "REAL NULL");
@@ -115,12 +118,14 @@ public static class Database
         RealPlaceImporter.ImportMissing(con);
     }
 
-    private static void AddColumnIfMissing(SqliteConnection con, string table, string column, string definition)
+    /// <summary>Sütun yoksa ekler; eklediyse true döner.</summary>
+    private static bool AddColumnIfMissing(SqliteConnection con, string table, string column, string definition)
     {
         using var check = con.CreateCommand();
         check.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = '{column}'";
-        if (Convert.ToInt32(check.ExecuteScalar()) > 0) return;
+        if (Convert.ToInt32(check.ExecuteScalar()) > 0) return false;
         Exec(con, $"ALTER TABLE {table} ADD COLUMN {column} {definition}");
+        return true;
     }
 
     private static void Seed(SqliteConnection con)

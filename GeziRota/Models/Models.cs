@@ -1,10 +1,21 @@
 ﻿namespace GeziRota.Models;
 
+/// <summary>Hesabın e-posta adresinin durumu.</summary>
+public enum EmailState
+{
+    Unverified = 0,
+    /// <summary>Adrese gönderilen kodla doğrulandı.</summary>
+    Verified = 1,
+    /// <summary>Doğrulama özelliğinden önce açılmış (örnek) hesap: adres uydurma olabilir, hiç e-posta gönderilmez.</summary>
+    NoMail = 2
+}
+
 public class User
 {
     public int Id { get; set; }
     public string FullName { get; set; } = "";
     public string Email { get; set; } = "";
+    public EmailState EmailState { get; set; }
 
     /// <summary>Admin paneline erişebilir mi?</summary>
     public bool IsAdmin { get; set; }

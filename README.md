@@ -19,6 +19,17 @@ Ya da `GeziRota.slnx` dosyasını Visual Studio'da açıp F5. DevExpress 26.1 bi
   Repoda hiçbir şifre, API anahtarı ya da bağlantı dizesi tutulmaz; API anahtarları yalnızca
   bilgisayardaki `%LOCALAPPDATA%\GeziRota\settings.json` dosyasına, Windows DPAPI ile **şifreli** yazılır.
 
+## E-posta doğrulaması (Gmail)
+
+Yönetim → **E-posta Ayarları** sayfasına (yalnızca admin görür) bir Gmail adresi ve Google'ın verdiği 16 haneli
+**uygulama şifresi** girilirse kayıt, e-posta değişikliği ve "Şifremi unuttum" 6 haneli kodla onaylanır.
+
+- Kod 10 dakika geçerlidir, bir kez kullanılır, 5 yanlış denemede iptal olur; bir adrese saatte en çok 5 kod gider
+- Şifre yenileme kodu yalnızca **doğrulanmış** adrese gönderilir; adresin kayıtlı olup olmadığı söylenmez
+- Bu özellikten önce açılmış üye hesaplarına (örnek kullanıcılar) hiç e-posta gönderilmez
+- Gmail hesabı girilmezse uygulama eskisi gibi çalışır: kayıt kodsuz yapılır, "Şifremi unuttum" kapalı kalır
+- Adres ve şifre de API anahtarları gibi `settings.json` dosyasında **şifreli** durur, repoda yer almaz
+
 ## Yapay zekâ (Gemini)
 
 Öneriler ve AI Asistan sekmesi **Google Gemini (gemini-3.8-flash)** ile çalışır; bu model yoğunsa kendiliğinden gemini-3.5-flash-lite kullanılır. Anahtar
@@ -77,7 +88,8 @@ bu yüzden sohbete kişisel bilgi yazılmamalıdır. Uygulama Gemini'ye hesap ya
 | AI Asistan | DevExpress **AIChatControl** + Gemini ile sohbet |
 | Admin Paneli | Yalnızca **admin yetkisi** olanlara görünür: seferleri filtreleme, **fiyat güncelleme**, **sefer iptali** (o seferin biletleri de iptal olur), tüm rezervasyonlar, kullanıcı bilgileri ve arama, **geçici şifre oluşturma** (şifreler özet olarak saklanır, admin de göremez), yetki verme / kaldırma, Excel / PDF |
 | Ödeme | "Satın Al" deyince açılan sayfa (giriş gerekir): adımlar (Koltuk → Ödeme → Onay), **koltuk planı** (otobüs 2+1, uçak 3+3, tren vagon vagon; dolu koltuklar gri, "Benim yerime seç" yan yana yer bulur), sipariş özeti, kart / havale seçimi, yazdıkça dolan kart önizlemesi, kart numarası (Luhn), son kullanma ve CVV kontrolü, numaranın yalnızca ilk 4 ve son 4 hanesi görünür, taksit sayısına göre artan taksit bedeli; onayda rezervasyon kodu. **Demo ödeme:** gerçek ödeme alınmaz, kart bilgisi saklanmaz |
-| Giriş Yap / Kayıt Ol | Misafirin menüsünde görünür; ana pencerede tam ekran sayfa olarak açılır |
+| Giriş Yap / Kayıt Ol | Misafirin menüsünde görünür; ana pencerede tam ekran sayfa olarak açılır; e-posta koduyla kayıt ve **Şifremi unuttum** |
+| E-posta Ayarları | Kodları gönderen Gmail hesabı ve deneme e-postası (yalnızca admin) |
 | Hesabım | Profil kartı, gezi özeti (yaklaşan sefer, rezervasyon, plan, toplam harcama), sıradaki sefer; ad soyad / e-posta güncelleme ve şifre değiştirme aynı sayfada (giriş gerekir) |
 | Seferlerim | Alınan uçak / otobüs / tren biletleri kart olarak: yaklaşan (kaç gün kaldığıyla), geçmiş ve iptal edilenler; yaklaşan seferi iptal etme (giriş gerekir) |
 | Rezervasyonlarım | Satın alınan bilet/oteller, PNR, koltuk, iptal; **Excel / PDF'e aktarma** (giriş gerekir) |
@@ -113,6 +125,8 @@ GeziRota/
   Services/Contracts.cs         Arayüzler: ICityRepository, IBookingRepository, IAuthService, IRecommendationService ...
   Services/AppServices.cs       Nesnelerin kurulduğu yer (composition root)
   Services/AuthService.cs       Kayıt / giriş / profil, PBKDF2-SHA256 şifre özeti
+  Services/EmailCodes.cs        6 haneli tek kullanımlık e-posta kodları
+  Services/MailSender.cs        Gmail ile e-posta gönderimi (SMTP, TLS)
   Services/RecommendationServiceBase.cs  Öneri motorlarının soyut tabanı + yedekli RecommendationEngine
   Services/GeminiRecommendationService.cs   Gemini ile öneri (JSON şemalı çıktı)
   Services/OfflineRecommendationService.cs  İnternetsiz yedek öneri motoru
@@ -126,7 +140,7 @@ GeziRota/
   Services/CollectApiBusProvider.cs  Güncel otobüs seferleri (CollectAPI)
   Services/AdminService.cs      Admin işlemleri: her yöntemde yetki kontrolü
   Services/PaymentService.cs    Demo ödeme, kart doğrulama (Luhn) ve taksit planı
-  Services/AppSettings.cs       Bilgisayarda saklanan ayarlar (API anahtarları şifreli)
+  Services/AppSettings.cs       Bilgisayarda saklanan ayarlar (API anahtarları ve e-posta hesabı şifreli)
   UI/Theme.cs                   Renk paleti, yazı tipi ve ekran ölçeğine göre boyutlandırma
   UI/Ui.cs, Icons.cs, FormFeedback.cs   Ortak bileşenler: tablo, düğme, Excel / PDF çıktısı, simgeler, form uyarıları
   UI/MainForm.cs                Ana pencere ve sol menü
@@ -140,6 +154,7 @@ GeziRota/
   UI/AccountViews.cs            AccountViewBase, Rezervasyonlarım, Gezi Planlarım
   UI/AccountView.cs, MyTripsView.cs     Hesabım, Seferlerim
   UI/AdminView.cs               Admin Paneli
+  UI/MailSettingsView.cs        E-posta Ayarları (admin)
   UI/PlanEditForm.cs, SettingsForm.cs   Plan düzenleme ve API anahtarları pencereleri
 ```
 
@@ -154,7 +169,7 @@ GeziRota/
 - **Kapsülleme:** `TripRequest`, `CartItem` ve `TravelPlan` geçersiz değerleri (kişi sayısı, bütçe, tarih,
   başlık) kabul etmez; şifre özeti `PasswordHash` sınıfında saklanır ve dışarıya yalnızca `Verify` açılır.
 - **Bağımlılıkların dışarıdan verilmesi:** Servisler ihtiyaç duydukları repository'yi yapıcıda arayüz olarak alır
-  (`AuthService(IUserRepository)`, `TripRepository(ICityRepository)`); hepsi `AppServices` içinde kurulur.
+  (`AuthService(IUserRepository, IMailSender)`, `TripRepository(ICityRepository)`); hepsi `AppServices` içinde kurulur.
 
 Bir güzergâhın o günkü seferleri ilk aramada hazırlanıp veritabanına yazılır: Ignav anahtarı varsa uçuşlar gerçek
 veriyle gelir, otobüs ve tren seferleri mesafeye göre sabit tohumla üretilir. Satılan koltuklar düşülür.

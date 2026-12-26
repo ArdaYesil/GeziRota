@@ -21,7 +21,10 @@ public class MainForm : XtraForm
     private AccordionControlElement? _adminGroup;
 
     /// <summary>Yalnızca giriş yapmış kullanıcıya açık sayfalar.</summary>
-    private static readonly string[] AccountKeys = ["account", "mytrips", "bookings", "plans", "admin", "checkout"];
+    private static readonly string[] AccountKeys = ["account", "mytrips", "bookings", "plans", "admin", "mail", "checkout"];
+
+    /// <summary>Yalnızca admine açık sayfalar.</summary>
+    private static readonly string[] AdminKeys = ["admin", "mail"];
     private string? _currentKey;
     private const string LoginKey = "login";
     private string _returnKey = "discover";
@@ -63,6 +66,8 @@ public class MainForm : XtraForm
             using var f = new SettingsForm();
             if (f.ShowDialog(this) == DialogResult.OK) UpdateStatus();
         }));
+
+        yonetim.Elements.Add(NavItem("E-posta Ayarları", "mail", () => new MailSettingsView(), Icons.Mail));
 
         _menu.Elements.AddRange([gezi, yonetim, misafir, hesap]);
         _menu.AllowItemSelection = true;
@@ -282,9 +287,9 @@ public class MainForm : XtraForm
         var isAdmin = u?.IsAdmin == true;
         if (_adminGroup != null) _adminGroup.Visible = isAdmin;
         // Admin olmayan biri (ör. başka hesapla giriş yapıldıysa) admin panelinde kalmasın
-        if (!isAdmin && _currentKey == "admin") Show("discover");
-        if (!isAdmin && _returnKey == "admin") _returnKey = "discover";
-        if (!isAdmin && _afterLoginKey == "admin") _afterLoginKey = null;
+        if (!isAdmin && _currentKey != null && AdminKeys.Contains(_currentKey)) Show("discover");
+        if (!isAdmin && AdminKeys.Contains(_returnKey)) _returnKey = "discover";
+        if (!isAdmin && _afterLoginKey != null && AdminKeys.Contains(_afterLoginKey)) _afterLoginKey = null;
         // Çıkış yapılınca hesap sayfasında kalınmasın
         if (u == null && _currentKey != null && AccountKeys.Contains(_currentKey)) Show("discover");
         if (u == null && AccountKeys.Contains(_returnKey)) _returnKey = "discover";

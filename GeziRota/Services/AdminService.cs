@@ -7,7 +7,7 @@ namespace GeziRota.Services;
 /// Admin işlemleri. Veritabanı işini repository'ler yapar; bu sınıf yalnızca yetkiyi ve
 /// iş kurallarını (fiyat sınırı, kendi yetkisini kaldıramama vb.) denetler.
 /// </summary>
-public sealed class AdminService(IAuthService auth, ITripRepository trips, IBookingRepository bookings, IUserRepository users) : IAdminService
+public sealed class AdminService(IAuthService auth, ITripRepository trips, IBookingRepository bookings, IUserRepository users, IMailSender mail) : IAdminService
 {
     public const decimal MaxPrice = 1_000_000m;
 
@@ -94,6 +94,39 @@ public sealed class AdminService(IAuthService auth, ITripRepository trips, IBook
         s.FlightApiKey = flight?.Trim() ?? s.FlightApiKey;
         s.BusApiKey = bus?.Trim() ?? s.BusApiKey;
         s.Save();
+    }
+
+    public void SaveMailAccount(string address, string? appPassword)
+    {
+        RequireAdmin();
+        var s = AppSettings.Current;
+        address = address.Trim();
+        // Google şifreyi dörtlü gruplar hâlinde gösterir; boşluklar şifreye dahil değildir
+        var password = appPassword == null ? null : string.Concat(appPassword.Where(c => !char.IsWhiteSpace(c)));
+        if (address.Length == 0) password = "";
+        else
+        {
+            if (!AuthService.IsValidEmail(address)) throw new InvalidOperationException("Gmail adresi geçerli görünmüyor (örnek: ad@gmail.com).");
+            if (string.IsNullOrEmpty(password))
+            {
+                if (s.MailPassword.Length == 0 || !address.Equals(s.MailAddress, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Bu adresin 16 haneli uygulama şifresini de yapıştır.");
+                password = s.MailPassword;
+            }
+            else if (password.Length != 16)
+                throw new InvalidOperationException("Uygulama şifresi 16 harften oluşur. Gmail'in normal şifresini değil, Google'ın verdiği uygulama şifresini yapıştır.");
+        }
+        (s.MailAddress, s.MailPassword) = (address, password);
+        s.Save();
+    }
+
+    public async Task<string> SendTestMailAsync()
+    {
+        RequireAdmin();
+        var address = AppSettings.Current.MailAddress;
+        await mail.SendAsync(address, "GeziRota deneme e-postası",
+            "Merhaba,\n\nBu bir deneme e-postasıdır. Bunu okuyorsan GeziRota doğrulama kodlarını gönderebiliyor demektir.\n\nGeziRota");
+        return address;
     }
 
     /// <summary>Şifre kurallarına uyan (harf + rakam) 10 karakter; karışan karakterler (0/O, 1/l) kullanılmaz.</summary>

@@ -16,6 +16,12 @@ public class AccountView : AccountViewBase
     private readonly HtmlContentControl _summary = new() { Dock = DockStyle.Top };
     private readonly TextEdit _name = new();
     private readonly TextEdit _email = new();
+    private readonly LabelControl _mailState = new() { AllowHtmlString = true, AutoSizeMode = LabelAutoSizeMode.Vertical };
+    private readonly TextEdit _code = new();
+    private readonly SimpleButton _saveProfile;
+    private LayoutControlItem _codeItem = null!;
+    private string? _codeFor;   // kod gönderilen adres; kod beklenmiyorsa null
+    private bool _sending;
     private readonly TextEdit _current = new();
     private readonly TextEdit _new = new();
     private readonly TextEdit _new2 = new();
@@ -37,30 +43,41 @@ public class AccountView : AccountViewBase
         _new.Properties.NullValuePrompt = "En az 6 karakter, harf + rakam";
         _new2.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) ChangePassword(); };
 
-        _profileFeedback.Watch(_name, _email);
+        _profileFeedback.Watch(_name, _email, _code);
         _passFeedback.Watch(_current, _new, _new2);
         var profile = FormCard("📝 Bilgilerim", "Adın ve e-posta adresin.", _profileFeedback,
-            Ui.Button("Bilgileri Kaydet", (_, _) => SaveProfile(), true), null, ("Ad Soyad", _name), ("E-posta", _email));
+            _saveProfile = Ui.Button("Bilgileri Kaydet", (_, _) => SaveProfile(), true), null,
+            ("Ad Soyad", _name), ("E-posta", _email), ("E-posta doğrulaması", _mailState), ("E-postana gelen 6 haneli kod", _code));
+        _codeItem = ((LayoutControl)_code.Parent!).GetItemByControl(_code);
+        _code.Properties.MaxLength = 10;
+        _code.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) SaveProfile(); };
+        _email.EditValueChanged += (_, _) => { if (_codeFor != null && _email.Text.Trim() != _codeFor) CodeStep(null); };
+        _mailState.HyperlinkClick += (_, _) => SendCode(resend: _codeFor != null);
+        CodeStep(null);
         var password = FormCard("🔑 Şifre Değiştir", "Güvenliğin için şifreni ara sıra değiştir.", _passFeedback,
             Ui.Button("Şifreyi Değiştir", (_, _) => ChangePassword(), true), new PasswordHint(_new, _new2),
             ("Mevcut şifre", _current), ("Yeni şifre", _new), ("Yeni şifre (tekrar)", _new2));
 
-        // İki form kartı yan yana, eşit genişlikte
+        Content.Controls.Add(SideBySide(profile, password));
+        Content.Controls.Add(_summary);
+    }
+
+    /// <summary>İki form kartı yan yana, eşit genişlikte.</summary>
+    internal static Control SideBySide(Control left, Control right)
+    {
         var forms = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = Theme.Background, Padding = Theme.Px(0, 14, 0, 0) };
         forms.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         forms.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         forms.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        profile.Margin = Theme.Px(0, 0, 8, 0);
-        password.Margin = Theme.Px(8, 0, 0, 0);
-        forms.Controls.Add(profile, 0, 0);
-        forms.Controls.Add(password, 1, 0);
-
-        Content.Controls.Add(forms);
-        Content.Controls.Add(_summary);
+        left.Margin = Theme.Px(0, 0, 8, 0);
+        right.Margin = Theme.Px(8, 0, 0, 0);
+        forms.Controls.Add(left, 0, 0);
+        forms.Controls.Add(right, 1, 0);
+        return forms;
     }
 
     /// <summary>Başlıklı, beyaz bir form kartı: alanlar alt alta, en altta düğme.</summary>
-    private static Control FormCard(string title, string subtitle, FormFeedback feedback, SimpleButton button, PasswordHint? hint,
+    internal static Control FormCard(string title, string subtitle, FormFeedback feedback, SimpleButton button, PasswordHint? hint,
         params (string caption, Control editor)[] fields)
     {
         var lc = new LayoutControl { Dock = DockStyle.Fill };
@@ -107,6 +124,7 @@ public class AccountView : AccountViewBase
         _name.Text = user.FullName;
         _email.Text = user.Email;
         _current.Text = _new.Text = _new2.Text = "";
+        CodeStep(null);
         // Sayfa her açıldığında ve her girişte önceki işlemin mesajı kalksın
         _profileFeedback.Clear();
         _passFeedback.Clear();
@@ -159,19 +177,60 @@ public class AccountView : AccountViewBase
     private void SaveProfile()
     {
         _profileFeedback.Clear();
-        if (AppServices.Auth.UpdateProfile(_name.Text, _email.Text, out var error))
+        if (_sending) return;
+        var confirming = _codeFor != null;
+        if (AppServices.Auth.UpdateProfile(_name.Text, _email.Text, out var error, confirming ? _code.Text : null))
         {
-            _profileFeedback.Success("Bilgilerin güncellendi", "Yeni adın ve e-posta adresin kaydedildi.");
+            // Oturum bilgisi değişince sayfa yeniden yüklenir ve kod adımı kapanır
+            if (confirming) _profileFeedback.Success("E-posta adresin doğrulandı", "Şifreni unutursan yenileme kodu bu adrese gelecek.");
+            else _profileFeedback.Success("Bilgilerin güncellendi", "Yeni adın ve e-posta adresin kaydedildi.");
             return;
         }
+        // Yeni adres, oraya gönderilen kodla onaylanır
+        if (!confirming && AppServices.Auth.LastErrorField == AuthField.Code) { SendCode(resend: false); return; }
         switch (AppServices.Auth.LastErrorField)
         {
+            case AuthField.Code: _profileFeedback.Error("Kod onaylanmadı", error); break;
             case AuthField.Name: _profileFeedback.Error("Ad soyad eksik", error); break;
             case AuthField.EmailTaken:
                 _profileFeedback.Error("Bu e-posta başka bir hesapta", "Bu adres başka bir kullanıcıya ait. Farklı bir e-posta yaz."); break;
             case AuthField.Email: _profileFeedback.Error("E-posta adresini kontrol et", error); break;
             default: _profileFeedback.Error("Kaydedilemedi", error); break;
         }
+    }
+
+    /// <summary>Kod adımını açar (adres verilirse) ya da kapatır (null).</summary>
+    private void CodeStep(string? address)
+    {
+        _codeFor = address;
+        _code.Text = "";
+        _codeItem.Visibility = address != null ? DevExpress.XtraLayout.Utils.LayoutVisibility.Always : DevExpress.XtraLayout.Utils.LayoutVisibility.Never;
+        _saveProfile.Text = address != null ? "Kodu Onayla ve Kaydet" : "Bilgileri Kaydet";
+        string Colored(Color c, string text) => $"<color={Theme.Hex(c)}>{text}</color>";
+        var state = AppServices.Auth.CurrentUser?.EmailState;
+        _mailState.Text = address != null ? "Kod gelmedi mi?  <href=send>Yeni kod gönder</href>"
+            : state == EmailState.Verified ? Colored(Theme.Success, "✔ Doğrulandı")
+            : state == EmailState.NoMail ? Colored(Theme.Muted, "Örnek hesap: bu adrese e-posta gönderilmez")
+            : AppServices.Auth.UsesEmailCodes ? Colored(Theme.Muted, "Henüz doğrulanmadı") + "   <href=send>Kod gönder</href>"
+            : Colored(Theme.Muted, "Henüz doğrulanmadı");
+    }
+
+    private async void SendCode(bool resend)
+    {
+        if (_sending) return;
+        _sending = true;
+        _saveProfile.Enabled = false;
+        _profileFeedback.Clear();
+        var userId = AppServices.Auth.CurrentUser?.Id;
+        var address = _email.Text.Trim();
+        string? error;
+        try { error = await AppServices.Auth.SendCodeAsync(CodePurpose.ConfirmEmail, address, resend); }
+        finally { _sending = false; _saveProfile.Enabled = true; }
+        if (IsDisposed || AppServices.Auth.CurrentUser?.Id != userId || _email.Text.Trim() != address) return;
+        if (error != null) { _profileFeedback.Error("Kod gönderilemedi", error); return; }
+        CodeStep(address);
+        _profileFeedback.Success("Kod gönderildi", $"{address} adresine gelen 6 haneli kodu yaz. Görünmüyorsa spam klasörüne bak.");
+        _code.Focus();
     }
 
     private void ChangePassword()

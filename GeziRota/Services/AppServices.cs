@@ -18,6 +18,7 @@ public static class AppServices
     public static IBookingRepository Bookings { get; private set; } = null!;
     public static IPlanRepository Plans { get; private set; } = null!;
     public static IBusProvider Buses { get; private set; } = null!;
+    public static IMailSender Mail { get; private set; } = null!;
     public static IAuthService Auth { get; private set; } = null!;
     public static IPackageService Packages { get; private set; } = null!;
     public static IAdminService Admin { get; private set; } = null!;
@@ -45,10 +46,12 @@ public static class AppServices
         Bookings = new BookingRepository();
         Plans = new PlanRepository();
         var users = new UserRepository();
-        Auth = new AuthService(users);
+        // Doğrulama kodları: adminin girdiği Gmail hesabından gönderilir
+        Mail = new GmailSender(() => (AppSettings.Current.MailAddress, AppSettings.Current.MailPassword));
+        Auth = new AuthService(users, Mail);
         Packages = new PackageService();
         // Admin işlemleri: yetki kontrolü servis içinde yapılır
-        Admin = new AdminService(Auth, Trips, Bookings, users);
+        Admin = new AdminService(Auth, Trips, Bookings, users, Mail);
         // Demo ödeme: kart doğrulanır, gerçek ödeme alınmaz, kart bilgisi saklanmaz
         Payments = new DemoPaymentService();
 

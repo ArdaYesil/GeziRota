@@ -120,14 +120,27 @@ public interface IPlanRepository
 public interface IUserRepository
 {
     bool EmailExists(string email, int? exceptUserId = null);
-    void Add(string fullName, string email, PasswordHash password);
+    void Add(string fullName, string email, PasswordHash password, EmailState state = EmailState.Unverified);
     (User user, PasswordHash password)? FindByEmail(string email);
     PasswordHash? GetPassword(int userId);
-    void UpdateProfile(int userId, string fullName, string email);
+    void UpdateProfile(int userId, string fullName, string email, EmailState state);
     void UpdatePassword(int userId, PasswordHash password);
     List<User> GetAll();
     void SetAdmin(int userId, bool isAdmin);
 }
+
+/// <summary>E-posta gönderimi. Gönderilemezse <see cref="MailSendException"/> fırlatır (mesajı kullanıcıya gösterilebilir).</summary>
+public interface IMailSender
+{
+    /// <summary>Gönderen hesap girilmiş mi? Girilmemişse e-posta doğrulaması istenmez.</summary>
+    bool IsConfigured { get; }
+    Task SendAsync(string to, string subject, string body, CancellationToken ct = default);
+}
+
+public class MailSendException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>E-posta kodunun ne için istendiği.</summary>
+public enum CodePurpose { Register, ResetPassword, ConfirmEmail }
 
 /// <summary>Kayıt, giriş, oturum ve profil işlemleri.</summary>
 public interface IAuthService
@@ -139,10 +152,21 @@ public interface IAuthService
     AuthField LastErrorField { get; }
     event EventHandler? SessionChanged;
 
-    bool Register(string fullName, string email, string password, out string error);
+    /// <summary>E-posta gönderimi açık mı? Açıksa kayıt ve adres değişikliği kodla onaylanır.</summary>
+    bool UsesEmailCodes { get; }
+
+    /// <summary>Adrese 6 haneli kod gönderir; sorun varsa açıklamasını, yoksa null döndürür.</summary>
+    /// <param name="resend">Kullanıcı yeni kod istedi. false ise az önce gönderilen kod varken yenisi gönderilmez.</param>
+    Task<string?> SendCodeAsync(CodePurpose purpose, string email, bool resend = false);
+
+    /// <summary>Kayıt bilgilerini denetler, hesap açmaz (kod gönderilmeden önce).</summary>
+    bool CheckRegistration(string fullName, string email, string password, out string error);
+    bool Register(string fullName, string email, string password, out string error, string? code = null);
+    bool ResetPassword(string email, string code, string newPassword, out string error);
     bool Login(string email, string password, out string error);
     void Logout();
-    bool UpdateProfile(string fullName, string email, out string error);
+    /// <summary>Adres değişiyorsa ya da doğrulanacaksa <paramref name="code"/> o adrese gönderilen koddur.</summary>
+    bool UpdateProfile(string fullName, string email, out string error, string? code = null);
     bool ChangePassword(string currentPassword, string newPassword, out string error);
 }
 
@@ -165,6 +189,10 @@ public interface IAdminService
     string ResetPassword(int userId);
     /// <summary>API anahtarlarını kaydeder: null olan değişmez, boş metin anahtarı siler.</summary>
     void SaveApiKeys(string? gemini, string? flight, string? bus);
+    /// <summary>Kodları gönderecek Gmail hesabını kaydeder; şifre null ise değişmez, adres boşsa hesap kaldırılır.</summary>
+    void SaveMailAccount(string address, string? appPassword);
+    /// <summary>Gönderen hesabın kendisine deneme e-postası gönderir ve adresi döndürür.</summary>
+    Task<string> SendTestMailAsync();
 }
 
 /// <summary>Gezi önerisi üreten motor. Gemini ve çevrimdışı motor bu arayüzü uygular.</summary>
