@@ -86,6 +86,16 @@ public sealed class AdminService(IAuthService auth, ITripRepository trips, IBook
         return password;
     }
 
+    public void SaveApiKeys(string? gemini, string? flight, string? bus)
+    {
+        RequireAdmin();
+        var s = AppSettings.Current;
+        s.ApiKey = gemini?.Trim() ?? s.ApiKey;
+        s.FlightApiKey = flight?.Trim() ?? s.FlightApiKey;
+        s.BusApiKey = bus?.Trim() ?? s.BusApiKey;
+        s.Save();
+    }
+
     /// <summary>Şifre kurallarına uyan (harf + rakam) 10 karakter; karışan karakterler (0/O, 1/l) kullanılmaz.</summary>
     private static string NewTemporaryPassword()
     {

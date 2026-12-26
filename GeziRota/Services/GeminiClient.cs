@@ -18,7 +18,7 @@ public sealed record GeminiMessage(string Role, string Text);
 /// <summary>
 /// Google Gemini API istemcisi: tek seferde (JSON şemalı) ya da parça parça (akış) metin üretir.
 /// Asıl model yoğunsa istek kendiliğinden hızlı modele gider ve bir süre orada kalır.
-/// Anahtar her istekte yeniden okunur; Ayarlar'da değişince uygulamayı yeniden başlatmak gerekmez.
+/// Anahtar her istekte yeniden okunur; admin değiştirince uygulamayı yeniden başlatmak gerekmez.
 /// Belge: https://aistudio.google.com/api-reference/generate-content
 /// </summary>
 public sealed class GeminiClient(Func<string> apiKey, string model, string fastModel)

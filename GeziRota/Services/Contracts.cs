@@ -163,6 +163,8 @@ public interface IAdminService
     void SetAdmin(int userId, bool isAdmin);
     /// <summary>Kullanıcıya rastgele geçici şifre verir ve bir kez döndürür; veritabanına yalnızca özeti yazılır.</summary>
     string ResetPassword(int userId);
+    /// <summary>API anahtarlarını kaydeder: null olan değişmez, boş metin anahtarı siler.</summary>
+    void SaveApiKeys(string? gemini, string? flight, string? bus);
 }
 
 /// <summary>Gezi önerisi üreten motor. Gemini ve çevrimdışı motor bu arayüzü uygular.</summary>

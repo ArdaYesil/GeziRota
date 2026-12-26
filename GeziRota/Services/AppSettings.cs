@@ -1,9 +1,11 @@
-﻿using System.Text.Json;
+﻿using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using GeziRota.Data;
 
 namespace GeziRota.Services;
 
-/// <summary>Kullanıcı ayarları (%LOCALAPPDATA%\GeziRota\settings.json).</summary>
+/// <summary>Uygulama ayarları (%LOCALAPPDATA%\GeziRota\settings.json). API anahtarları dosyaya şifreli yazılır.</summary>
 public class AppSettings
 {
     /// <summary>Gemini anahtarı: öneriler ve AI Asistan için. Boşsa çevrimdışı öneri motoru çalışır.</summary>
@@ -20,12 +22,26 @@ public class AppSettings
     private static AppSettings? _current;
     public static AppSettings Current => _current ??= Load();
 
+    /// <summary>Dosyadaki biçim: anahtarlar şifreli metin olarak durur.</summary>
+    private sealed record Stored(string? ApiKey, string? FlightApiKey, string? BusApiKey, string? Skin);
+
+    private const string Prefix = "dpapi:";
+
     private static AppSettings Load()
     {
         try
         {
-            if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
+            if (File.Exists(FilePath) && JsonSerializer.Deserialize<Stored>(File.ReadAllText(FilePath)) is { } f)
+            {
+                var settings = new AppSettings
+                {
+                    ApiKey = Unprotect(f.ApiKey), FlightApiKey = Unprotect(f.FlightApiKey), BusApiKey = Unprotect(f.BusApiKey), Skin = f.Skin ?? "WXI"
+                };
+                // Eski sürümün düz yazıyla kaydettiği anahtarlar ilk açılışta şifrelenir
+                if (new[] { f.ApiKey, f.FlightApiKey, f.BusApiKey }.Any(k => !string.IsNullOrEmpty(k) && !k.StartsWith(Prefix)))
+                    try { settings.Save(); } catch { /* yazılamadıysa sonraki açılışta yeniden denenir */ }
+                return settings;
+            }
         }
         catch { /* bozuk dosya: varsayılanlarla devam */ }
         return new AppSettings();
@@ -34,6 +50,21 @@ public class AppSettings
     public void Save()
     {
         Directory.CreateDirectory(Database.AppFolder);
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        var json = JsonSerializer.Serialize(new Stored(Protect(ApiKey), Protect(FlightApiKey), Protect(BusApiKey), Skin),
+            new JsonSerializerOptions { WriteIndented = true });
+        // Yarım yazılmış dosya anahtarları kaybettirmesin: önce geçici dosyaya yaz, sonra yerine koy
+        File.WriteAllText(FilePath + ".tmp", json);
+        File.Move(FilePath + ".tmp", FilePath, true);
+    }
+
+    /// <summary>Windows'un DPAPI şifrelemesi: metin yalnızca aynı Windows hesabında, aynı bilgisayarda çözülür.</summary>
+    private static string Protect(string key) => string.IsNullOrEmpty(key) ? ""
+        : Prefix + Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(key), null, DataProtectionScope.CurrentUser));
+
+    private static string Unprotect(string? stored)
+    {
+        if (string.IsNullOrEmpty(stored) || !stored.StartsWith(Prefix)) return stored ?? "";
+        try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(stored[Prefix.Length..]), null, DataProtectionScope.CurrentUser)); }
+        catch (Exception ex) when (ex is CryptographicException or FormatException) { return ""; }   // başka bilgisayardan kopyalanmış dosya
     }
 }

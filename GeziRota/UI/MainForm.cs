@@ -54,15 +54,15 @@ public class MainForm : XtraForm
         hesap.Elements.Add(NavItem("Seferlerim", "mytrips", () => new MyTripsView(), Icons.MyTrips));
         hesap.Elements.Add(NavItem("Rezervasyonlarım", "bookings", () => new BookingsView(), Icons.Suitcase));
         hesap.Elements.Add(NavItem("Gezi Planlarım", "plans", () => new PlansView(), Icons.Map));
-        hesap.Elements.Add(ActionItem("Ayarlar", Icons.Settings, () =>
-        {
-            using var f = new SettingsForm();
-            if (f.ShowDialog(this) == DialogResult.OK) UpdateStatus();
-        }));
 
         // Yönetim bölümü yalnızca admin yetkisi olan kullanıcıya görünür
         var yonetim = _adminGroup = Group("YÖNETİM");
         yonetim.Elements.Add(NavItem("Admin Paneli", "admin", () => new AdminView(), Icons.Admin));
+        yonetim.Elements.Add(ActionItem("API Anahtarları", Icons.Settings, () =>
+        {
+            using var f = new SettingsForm();
+            if (f.ShowDialog(this) == DialogResult.OK) UpdateStatus();
+        }));
 
         _menu.Elements.AddRange([gezi, yonetim, misafir, hesap]);
         _menu.AllowItemSelection = true;
@@ -288,7 +288,7 @@ public class MainForm : XtraForm
         // Çıkış yapılınca hesap sayfasında kalınmasın
         if (u == null && _currentKey != null && AccountKeys.Contains(_currentKey)) Show("discover");
         if (u == null && AccountKeys.Contains(_returnKey)) _returnKey = "discover";
-        _aiInfo.Text = (AiService.HasKey ? "🤖 Yapay zekâ: Gemini" : "🤖 AI anahtarı yok · çevrimdışı öneri") + "\n" +
+        _aiInfo.Text = (AiService.HasKey ? "🤖 Yapay zekâ: Gemini" : "🤖 Yapay zekâ: çevrimdışı öneri") + "\n" +
                        (AppServices.Flights.IsConfigured ? "✈ Uçuşlar: Ignav (gerçek fiyat)" : "✈ Uçuşlar: örnek veri");
     }
 }

@@ -14,7 +14,7 @@ public static class AiService
     /// <summary>Asıl model yoğunken kullanılan hızlı model.</summary>
     public const string FastModel = "gemini-3.5-flash-lite";
 
-    /// <summary>Ayarlarda anahtar varsa onu, yoksa GEMINI_API_KEY ortam değişkenini kullanır.</summary>
+    /// <summary>Admin anahtar girdiyse onu, yoksa GEMINI_API_KEY ortam değişkenini kullanır.</summary>
     private static string ApiKey => string.IsNullOrWhiteSpace(AppSettings.Current.ApiKey)
         ? Environment.GetEnvironmentVariable("GEMINI_API_KEY") ?? ""
         : AppSettings.Current.ApiKey;
@@ -81,7 +81,7 @@ public static class AiService
                 try { if (await parts.MoveNextAsync()) text = parts.Current; }
                 catch (GeminiException ex) { error = ex.Message; }
 
-                if (error != null) text = $"\n\n⚠ {error}" + (HasKey ? "" : " Ayarlar sayfasından ekleyebilirsin.");
+                if (error != null) text = $"\n\n⚠ {error}" + (!HasKey && AppServices.Admin.IsAdmin ? " API Anahtarları sayfasından ekleyebilirsin." : "");
                 if (text == null) yield break;
                 yield return new ChatResponseUpdate(ChatRole.Assistant, text) { MessageId = id };
                 if (error != null) yield break;

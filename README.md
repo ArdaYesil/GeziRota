@@ -16,15 +16,15 @@ Ya da `GeziRota.slnx` dosyasını Visual Studio'da açıp F5. DevExpress 26.1 bi
 - Veritabanı ilk açılışta otomatik oluşur: `%LOCALAPPDATA%\GeziRota\gezirota.db`
   (silinirse bir sonraki açılışta yeniden kurulur)
 - Hazır hesap yoktur: ilk açılışta **Giriş Yap → Kayıt Ol** ile hesap oluşturulur.
-  Repoda hiçbir şifre, API anahtarı ya da bağlantı dizesi tutulmaz; API anahtarı yalnızca
-  bilgisayardaki `%LOCALAPPDATA%\GeziRota\settings.json` dosyasına yazılır.
+  Repoda hiçbir şifre, API anahtarı ya da bağlantı dizesi tutulmaz; API anahtarları yalnızca
+  bilgisayardaki `%LOCALAPPDATA%\GeziRota\settings.json` dosyasına, Windows DPAPI ile **şifreli** yazılır.
 
 ## Yapay zekâ (Gemini)
 
 Öneriler ve AI Asistan sekmesi **Google Gemini (gemini-3.8-flash)** ile çalışır; bu model yoğunsa kendiliğinden gemini-3.5-flash-lite kullanılır. Anahtar
 [AI Studio](https://aistudio.google.com/apikey)'dan ücretsiz alınır. Kimlik bilgisi sırası:
 
-1. Uygulamada **Ayarlar** → Gemini API anahtarı
+1. Uygulamada **Yönetim → API Anahtarları** (yalnızca admin görür; kayıtlı anahtar ekranda gösterilmez)
 2. `GEMINI_API_KEY` ortam değişkeni
 
 İkisi de yoksa "Keşfet" ekranı **çevrimdışı öneri motoruna** (ilgi alanı + mevsim + mesafe + bütçe puanlaması)
@@ -35,11 +35,11 @@ bu yüzden sohbete kişisel bilgi yazılmamalıdır. Uygulama Gemini'ye hesap ya
 
 ## Bilet verisi
 
-- **Uçak:** Ayarlar'a bir **Ignav** API anahtarı girilirse uçuşlar havayollarının gerçek fiyat ve saatleriyle gelir
+- **Uçak:** API Anahtarları penceresine bir **Ignav** API anahtarı girilirse uçuşlar havayollarının gerçek fiyat ve saatleriyle gelir
   ([ignav.com](https://www.ignav.com), kayıt yalnızca e-posta ister; 1.000 ücretsiz istek). Aynı gün ve güzergâh yalnızca bir kez sorgulanır,
   sonra veritabanından gelir; böylece kota korunur. Anahtar yoksa, internet yoksa ya da istek başarısız olursa
   uygulamanın ürettiği örnek uçuşlar gösterilir ve ekranda kısa bir uyarı çıkar.
-- **Otobüs:** Ayarlar'a bir **CollectAPI** anahtarı girilirse firma, saat ve fiyatlar
+- **Otobüs:** API Anahtarları penceresine bir **CollectAPI** anahtarı girilirse firma, saat ve fiyatlar
   [Seyahat API](https://collectapi.com/tr/api/travel/seyahat-api)'den gelir (ücretsiz pakette ayda 100 istek; her güzergâh haftada bir kez sorgulanır).
   Servis tarih sormaz, güncel sefer listesini verir; seçilen günün saat ve fiyatı farklı olabilir, ekranda da belirtilir.
   Anahtar yoksa ya da istek başarısız olursa örnek seferler gösterilir.
@@ -90,7 +90,7 @@ bu yüzden sohbete kişisel bilgi yazılmamalıdır. Uygulama Gemini'ye hesap ya
 - Ekrana göre otomatik ölçek: yazılar, düğmeler ve boşluklar farklı laptop ekranlarında aynı oranda büyüyüp küçülür
 - Keşfet ekranındaki öneriler tıklanabilir kartlar; paket önerisi ulaşım ve konaklama kutularıyla gösterilir (DevExpress HtmlContentControl, HTML + CSS)
 - **Admin yetkisi:** Koda hiçbir admin hesabı yazılmaz. İlk admin, veritabanında `UPDATE Users SET IsAdmin = 1 WHERE Email = '...'` ile atanır; sonrakiler Admin Paneli > Kullanıcılar sekmesinden verilir. Yetki yalnızca menüde gizlenmez, her admin işlemi `AdminService` içinde de kontrol edilir.
-- Misafir menüde yalnızca **Giriş Yap / Kayıt Ol** görür; giriş yapınca **Hesabım, Seferlerim, Rezervasyonlarım, Gezi Planlarım ve Ayarlar** açılır, çıkış yapılınca gizlenir
+- Misafir menüde yalnızca **Giriş Yap / Kayıt Ol** görür; giriş yapınca **Hesabım, Seferlerim, Rezervasyonlarım ve Gezi Planlarım** açılır, çıkış yapılınca gizlenir
 - Giriş / kayıt ayrı pencere değil, ana pencerede bir sayfadır (`UI/LoginView.cs`)
 - Boyutlar ekran ölçeğine (%100, %125, %150) göre büyür
 
@@ -126,7 +126,7 @@ GeziRota/
   Services/CollectApiBusProvider.cs  Güncel otobüs seferleri (CollectAPI)
   Services/AdminService.cs      Admin işlemleri: her yöntemde yetki kontrolü
   Services/PaymentService.cs    Demo ödeme, kart doğrulama (Luhn) ve taksit planı
-  Services/AppSettings.cs       Bilgisayarda saklanan ayarlar (API anahtarları)
+  Services/AppSettings.cs       Bilgisayarda saklanan ayarlar (API anahtarları şifreli)
   UI/Theme.cs                   Renk paleti, yazı tipi ve ekran ölçeğine göre boyutlandırma
   UI/Ui.cs, Icons.cs, FormFeedback.cs   Ortak bileşenler: tablo, düğme, Excel / PDF çıktısı, simgeler, form uyarıları
   UI/MainForm.cs                Ana pencere ve sol menü
@@ -140,7 +140,7 @@ GeziRota/
   UI/AccountViews.cs            AccountViewBase, Rezervasyonlarım, Gezi Planlarım
   UI/AccountView.cs, MyTripsView.cs     Hesabım, Seferlerim
   UI/AdminView.cs               Admin Paneli
-  UI/PlanEditForm.cs, SettingsForm.cs   Plan düzenleme ve ayarlar pencereleri
+  UI/PlanEditForm.cs, SettingsForm.cs   Plan düzenleme ve API anahtarları pencereleri
 ```
 
 ## Nesne yönelimli tasarım

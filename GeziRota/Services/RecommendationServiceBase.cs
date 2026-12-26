@@ -61,7 +61,7 @@ public sealed class RecommendationEngine(IRecommendationService primary, IRecomm
         catch (Exception ex)
         {
             return (await fallback.RecommendAsync(req, ct),
-                $"Yapay zekâya ({primary.Name}) ulaşılamadı; \"{fallback.Name}\" motoru kullanıldı. (Ayarlar'dan API anahtarı girebilirsiniz.) Ayrıntı: " + ShortError(ex));
+                $"Yapay zekâya ({primary.Name}) ulaşılamadı; \"{fallback.Name}\" motoru kullanıldı. Ayrıntı: " + ShortError(ex));
         }
     }
 
