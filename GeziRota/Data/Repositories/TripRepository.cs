@@ -29,10 +29,10 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
             SELECT t.Id,t.Code,t.Type,t.Company,t.FromCityId,t.ToCityId,f.Name,d.Name,t.DepartTime,t.ArriveTime,t.Price,t.TotalSeats,
                    IFNULL((SELECT SUM(b.People) FROM Bookings b WHERE b.TripId = t.Id AND b.Status = 'Aktif'),0), t.Source
             FROM Trips t JOIN Cities f ON f.Id = t.FromCityId JOIN Cities d ON d.Id = t.ToCityId
-            WHERE t.FromCityId = $f AND t.ToCityId = $t AND t.DepartTime >= $d1 AND t.DepartTime < $d2
-              AND t.Status = 'Aktif'
+            WHERE t.FromCityId = $f AND t.ToCityId = $t AND t.DepartTime > $now AND t.DepartTime >= $d1 AND t.DepartTime < $d2
+              AND t.Status = 'Aktif'   -- kalkmış ve iptal edilmiş seferler listelenmez
             ORDER BY t.DepartTime
-            """, ("$f", fromId), ("$t", toId), ("$d1", ToDb(day.Date)), ("$d2", ToDb(day.Date.AddDays(1))));
+            """, ("$f", fromId), ("$t", toId), ("$now", ToDb(DateTime.Now)), ("$d1", ToDb(day.Date)), ("$d2", ToDb(day.Date.AddDays(1))));
         var list = new List<Trip>();
         using var r = cmd.ExecuteReader();
         while (r.Read())
@@ -93,17 +93,19 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
     public void UpdatePrice(int tripId, decimal price) =>
         Execute("UPDATE Trips SET Price=$p WHERE Id=$i", ("$p", (double)price), ("$i", tripId));
 
-    /// <summary>Seferi iptal eder ve o sefere ait aktif biletleri de iptal eder; iptal edilen bilet sayısını döndürür.</summary>
-    public int CancelTrip(int tripId)
+    /// <summary>Seferi iptal eder ve o sefere ait aktif biletleri de iptal eder; iptal edilen biletlerin numaralarını döndürür.</summary>
+    public List<int> CancelTrip(int tripId)
     {
         using var con = Open();
         using var tx = con.BeginTransaction();
         using var trip = Command(con, "UPDATE Trips SET Status='İptal' WHERE Id=$i", ("$i", tripId));
         trip.Transaction = tx;
         if (trip.ExecuteNonQuery() == 0) throw new InvalidOperationException("Sefer bulunamadı.");
-        using var bookings = Command(con, "UPDATE Bookings SET Status='İptal' WHERE TripId=$i AND Status='Aktif'", ("$i", tripId));
+        using var bookings = Command(con, "UPDATE Bookings SET Status='İptal' WHERE TripId=$i AND Status='Aktif' RETURNING Id", ("$i", tripId));
         bookings.Transaction = tx;
-        var affected = bookings.ExecuteNonQuery();
+        var affected = new List<int>();
+        using (var r = bookings.ExecuteReader())
+            while (r.Read()) affected.Add(r.GetInt32(0));
         tx.Commit();
         return affected;
     }

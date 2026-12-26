@@ -316,15 +316,36 @@ public class AdminView : AccountViewBase
     {
         if (t.IsCancelled) { Ui.Info(FindForm(), "Bu sefer zaten iptal edilmiş."); return; }
         var msg = $"{t.Company} {t.Code} · {t.FromCity} → {t.ToCity} · {t.DepartTime:dd.MM.yyyy HH:mm} seferi iptal edilsin mi?\n\n" +
-                  (t.SoldSeats > 0 ? $"Bu seferde {t.SoldSeats} koltuk satılmış; bu biletlerin hepsi iptal edilir.\n" : "Bu seferde satılmış bilet yok.\n") +
+                  (t.SoldSeats > 0 ? $"Bu seferde {t.SoldSeats} koltuk satılmış; bu biletlerin hepsi iptal edilir." + (AppServices.Mail.IsConfigured ? " Doğrulanmış yolculara e-postayla haber verilir.\n" : "\n") : "Bu seferde satılmış bilet yok.\n") +
                   "İptal edilen sefer artık aramalarda görünmez. Bu işlem geri alınamaz.";
         if (XtraMessageBox.Show(FindForm(), msg, "Seferi İptal Et", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
         Run(() =>
         {
-            var n = AppServices.Admin.CancelTrip(t.Id);
-            Ui.Info(FindForm(), $"{t.Code} seferi iptal edildi." + (n > 0 ? $" {n} bilet de iptal edildi." : ""));
+            var tickets = AppServices.Admin.CancelTrip(t.Id);
             RefreshAll();
+            NotifyCancelled(t, tickets);
         });
+    }
+
+    /// <summary>Yolculara haber verir ve sonucu gösterir. E-posta gönderilemese de iptal geçerlidir.</summary>
+    private async void NotifyCancelled(Trip t, List<Booking> tickets)
+    {
+        var text = $"{t.Code} seferi iptal edildi." + (tickets.Count > 0 ? $" {tickets.Count} bilet de iptal edildi." : "");
+        if (tickets.Count > 0)
+        {
+            Cursor = Cursors.AppStarting;
+            try
+            {
+                var (sent, failed, skipped) = await AppServices.Admin.NotifyCancelledAsync(tickets);
+                text += $"\n\n{sent} yolcuya e-postayla haber verildi.";
+                if (failed > 0) text += $"\n{failed} yolcuya e-posta gönderilemedi.";
+                if (skipped > 0) text += $"\n{skipped} yolcuya e-posta gönderilmedi (" +
+                                         (AppServices.Mail.IsConfigured ? "adresi doğrulanmamış ya da örnek hesap)." : "e-posta gönderimi kapalı).");
+            }
+            catch (UnauthorizedAccessException) { return; }   // bu arada çıkış yapıldı
+            finally { if (!IsDisposed) Cursor = Cursors.Default; }
+        }
+        if (!IsDisposed) Ui.Info(FindForm(), text);
     }
 
     private void CancelBooking(Booking b)

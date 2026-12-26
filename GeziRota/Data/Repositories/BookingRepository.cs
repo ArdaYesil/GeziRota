@@ -24,17 +24,20 @@ public sealed class BookingRepository : RepositoryBase, IBookingRepository
         {
             if (item.Trip != null)
             {
-                // Admin seferi iptal ettiyse satılamaz (-1 döner)
+                // Admin seferi iptal ettiyse (-1) ya da sefer kalktıysa (-2) satılamaz
                 using var chk = Command(con,
-                    "SELECT CASE WHEN Status <> 'Aktif' THEN -1 ELSE TotalSeats - IFNULL((SELECT SUM(People) FROM Bookings WHERE TripId=$t AND Status='Aktif'),0) END FROM Trips WHERE Id=$t",
-                    ("$t", item.Trip.Id));
+                    "SELECT CASE WHEN Status <> 'Aktif' THEN -1 WHEN DepartTime <= $now THEN -2 ELSE TotalSeats - IFNULL((SELECT SUM(People) FROM Bookings WHERE TripId=$t AND Status='Aktif'),0) END FROM Trips WHERE Id=$t",
+                    ("$t", item.Trip.Id), ("$now", ToDb(DateTime.Now)));
                 chk.Transaction = tx;
                 var free = Convert.ToInt32(chk.ExecuteScalar());
+                if (free == -2)
+                    throw new InvalidOperationException($"{item.Trip.Code} seferi kalktığı için satın alınamaz. Başka bir sefer seç.");
                 if (free < 0)
                     throw new InvalidOperationException($"{item.Trip.Code} seferi iptal edildiği için satın alınamaz.");
                 if (free < item.People)
                     throw new InvalidOperationException($"{item.Trip.Code} seferinde yeterli boş koltuk kalmadı ({free} koltuk).");
             }
+            else CheckHotel(con, tx, item);
 
             // Taksit bedeli orantılı dağıtılır; kuruş farkı son kalemde kapanır
             var fee = item == list[^1] || sum == 0 ? feeLeft : Math.Round(installmentFee * item.Total / sum, 2);
@@ -58,6 +61,17 @@ public sealed class BookingRepository : RepositoryBase, IBookingRepository
         }
         tx.Commit();
         return packageCode != "" ? packageCode : firstPnr;
+    }
+
+    /// <summary>Otelin tarihlerini ve boş odasını satın alma anında yeniden denetler.</summary>
+    private static void CheckHotel(SqliteConnection con, SqliteTransaction tx, CartItem item)
+    {
+        var hotel = item.Hotel!;
+        if (item.CheckIn.Date < DateTime.Today) throw new InvalidOperationException($"{hotel.Name} için giriş tarihi geçmiş. Yeni bir tarih seç.");
+        if (item.CheckOut.Date <= item.CheckIn.Date) throw new InvalidOperationException($"{hotel.Name} için çıkış tarihi girişten sonra olmalı.");
+        var free = hotel.TotalRooms - HotelRepository.BusyRooms(con, tx, "HotelId=$id", hotel.Id, item.CheckIn, item.CheckOut).GetValueOrDefault(hotel.Id);
+        if (free < item.RoomCount)
+            throw new InvalidOperationException($"{hotel.Name} otelinde bu tarihlerde yeterli boş oda kalmadı ({Math.Max(0, free)} oda). Başka bir otel ya da tarih seç.");
     }
 
     /// <summary>
@@ -112,7 +126,7 @@ public sealed class BookingRepository : RepositoryBase, IBookingRepository
         using var con = Open();
         using var cmd = Command(con, $"""
             SELECT b.Id,b.Pnr,b.Kind,b.StartDate,b.EndDate,b.People,b.Seats,b.TotalPrice,b.Status,IFNULL(b.PackageCode,''),b.CreatedAt,
-                   t.Type,t.Company,t.Code,f.Name,d.Name,t.ArriveTime, h.Name,h.Stars,hc.Name, u.FullName, u.Email
+                   t.Type,t.Company,t.Code,f.Name,d.Name,t.ArriveTime, h.Name,h.Stars,hc.Name, u.FullName, u.Email, u.Id, u.EmailState
             FROM Bookings b
             JOIN Users u ON u.Id=b.UserId
             LEFT JOIN Trips t ON t.Id=b.TripId LEFT JOIN Cities f ON f.Id=t.FromCityId LEFT JOIN Cities d ON d.Id=t.ToCityId
@@ -130,7 +144,8 @@ public sealed class BookingRepository : RepositoryBase, IBookingRepository
                 EndDate = r.IsDBNull(4) ? null : ParseDate(r.GetString(4)),
                 People = r.GetInt32(5), TotalPrice = (decimal)r.GetDouble(7), Status = r.GetString(8),
                 PackageCode = r.GetString(9), CreatedAt = ParseDate(r.GetString(10)),
-                UserName = r.GetString(20), UserEmail = r.GetString(21)
+                UserName = r.GetString(20), UserEmail = r.GetString(21),
+                UserId = r.GetInt32(22), UserEmailState = (EmailState)r.GetInt32(23)
             };
             if (b.Kind == "Bilet")
             {

@@ -189,10 +189,11 @@ public class DiscoverView : XtraUserControl
         Ui.Col(_hotelView, nameof(Hotel.Name), "Otel", 220).AppearanceCell.FontStyleDelta = FontStyle.Bold;
         Ui.Col(_hotelView, nameof(Hotel.StarText), "Yıldız", 100);
         Ui.RatingCol(_hotelView, 50);
-        Ui.Col(_hotelView, nameof(Hotel.Features), "Özellik / adres", 280);
-        Ui.Col(_hotelView, nameof(Hotel.PricePerNight), "Tahmini gecelik", 140, Ui.Money);
-        Ui.Col(_hotelView, nameof(Hotel.Nights), "Gece", 60);
+        Ui.Col(_hotelView, nameof(Hotel.Features), "Özellik / adres", 210);
+        Ui.Col(_hotelView, nameof(Hotel.PricePerNight), "Gecelik", 95, Ui.Money).MinWidth = Theme.Px(85);
+        Ui.Col(_hotelView, nameof(Hotel.FreeRooms), "Boş oda", 75).MinWidth = Theme.Px(75);
         Ui.Col(_hotelView, nameof(Hotel.TotalPrice), "Toplam", 95, Ui.Money).AppearanceCell.FontStyleDelta = FontStyle.Bold;
+        _hotelView.Columns[nameof(Hotel.TotalPrice)].MinWidth = Theme.Px(90);   // tutar dar ekranda da kesilmesin
         Ui.AddActionColumn<Hotel>(_hotelGrid, _hotelView, "Rezerve Et", h =>
         {
             if (_lastRequest == null) return;

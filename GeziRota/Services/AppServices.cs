@@ -53,7 +53,7 @@ public static class AppServices
         Auth = new AuthService(users, Mail);
         Packages = new PackageService();
         // Admin işlemleri: yetki kontrolü servis içinde yapılır
-        Admin = new AdminService(Auth, Trips, Bookings, users, Mail);
+        Admin = new AdminService(Auth, Trips, Bookings, users, Mail, BookingMail);
         // Demo ödeme: kart doğrulanır, gerçek ödeme alınmaz, kart bilgisi saklanmaz
         Payments = new DemoPaymentService();
 

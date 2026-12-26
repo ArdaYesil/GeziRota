@@ -32,8 +32,9 @@ public sealed record PasswordHash(string Hash, string Salt)
 public enum AuthField { None, Name, Email, EmailTaken, Password, CurrentPassword, Code }
 
 /// <summary>Kayıt, giriş, oturumdaki kullanıcı ve profil işlemleri.</summary>
-public sealed class AuthService(IUserRepository users, IMailSender mail, EmailCodes? emailCodes = null) : IAuthService
+public sealed class AuthService(IUserRepository users, IMailSender mail, EmailCodes? emailCodes = null, LoginGuard? loginGuard = null) : IAuthService
 {
+    private readonly LoginGuard _guard = loginGuard ?? new LoginGuard();
     private readonly EmailCodes _codes = emailCodes ?? new EmailCodes();
 
     public User? CurrentUser { get; private set; }
@@ -114,6 +115,7 @@ public sealed class AuthService(IUserRepository users, IMailSender mail, EmailCo
             return Fail(AuthField.Code, WrongCode, out error);
 
         users.UpdatePassword(found.user.Id, PasswordHash.Create(newPassword));
+        _guard.Reset(email);
         return true;
     }
 
@@ -123,10 +125,16 @@ public sealed class AuthService(IUserRepository users, IMailSender mail, EmailCo
         LastErrorField = AuthField.None;
         if (string.IsNullOrWhiteSpace(email) || password.Length == 0)
             return Fail(AuthField.None, "E-posta adresini ve şifreni yaz.", out error);
+        if (_guard.WaitSeconds(email) is > 0 and var wait)
+            return Fail(AuthField.None, $"Çok fazla hatalı deneme yapıldı. {(wait >= 60 ? $"{Math.Ceiling(wait / 60.0):0} dakika" : $"{wait} saniye")} sonra yeniden dene.", out error);
         var found = users.FindByEmail(email);
         // Hesabın var olup olmadığı belli olmasın diye iki durumda da aynı mesaj verilir
         if (found == null || !found.Value.password.Verify(password))
+        {
+            _guard.Failed(email);
             return Fail(AuthField.None, "E-posta veya şifre hatalı.", out error);
+        }
+        _guard.Reset(email);
         CurrentUser = found.Value.user;
         SessionChanged?.Invoke(this, EventArgs.Empty);
         return true;

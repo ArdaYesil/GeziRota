@@ -12,8 +12,9 @@ public sealed class UserRepository : RepositoryBase, IUserRepository
         Convert.ToInt32(Scalar("SELECT COUNT(*) FROM Users WHERE Email = $e AND Id <> $x",
             ("$e", email.Trim()), ("$x", exceptUserId ?? -1))) > 0;
 
+    /// <summary>Bilgisayardaki ilk hesap admin olur; böylece yeni kurulumda ayarlar uygulamadan yapılabilir.</summary>
     public void Add(string fullName, string email, PasswordHash password, EmailState state = EmailState.Unverified) =>
-        Execute("INSERT INTO Users(FullName,Email,PasswordHash,Salt,CreatedAt,EmailState) VALUES($n,$e,$h,$s,$c,$v)",
+        Execute("INSERT INTO Users(FullName,Email,PasswordHash,Salt,CreatedAt,EmailState,IsAdmin) VALUES($n,$e,$h,$s,$c,$v,NOT EXISTS(SELECT 1 FROM Users))",
             ("$n", fullName), ("$e", email), ("$h", password.Hash), ("$s", password.Salt), ("$c", DateTime.Now.ToString("o")), ("$v", (int)state));
 
     public (User user, PasswordHash password)? FindByEmail(string email)

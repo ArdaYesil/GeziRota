@@ -117,6 +117,13 @@ public class Hotel
     // Arama sırasında doldurulur
     public int Nights { get; set; }
     public decimal TotalPrice { get; set; }
+    /// <summary>Aranan tarihlerin en dolu gecesinde boş kalan oda.</summary>
+    public int FreeRooms { get; set; }
+
+    /// <summary>Otelin satılabilen oda sayısı. Gerçek sayı bilinmediği için yıldıza göre tahmin edilir (3★ 34, 5★ 50).</summary>
+    public int TotalRooms => 10 + (Stars == 0 ? 2 : Stars) * 8;
+    /// <summary>İki kişiye bir oda.</summary>
+    public static int RoomsFor(int people) => Math.Max(1, (people + 1) / 2);
 }
 
 /// <summary>Bir şehirdeki gezilecek yer (müze, kale, cami, seyir noktası...).</summary>
@@ -190,7 +197,9 @@ public class Booking
     public string ToCity { get; set; } = "";
     public string Seats { get; set; } = "";
 
-    // Admin panelinde rezervasyonun sahibi
+    // Rezervasyonun sahibi (admin paneli ve iptal e-postası)
+    public int UserId { get; set; }
+    public EmailState UserEmailState { get; set; }
     public string UserName { get; set; } = "";
     public string UserEmail { get; set; } = "";
 
@@ -251,7 +260,7 @@ public class CartItem
     public decimal Total => Trip != null
         ? Trip.Price * People
         : (Hotel!.PricePerNight * Math.Max(1, (CheckOut - CheckIn).Days) * RoomCount);
-    public int RoomCount => Math.Max(1, (People + 1) / 2);
+    public int RoomCount => Hotel.RoomsFor(People);
     /// <summary>Gidiş mi dönüş mü (Bilet Ara'daki uzun yön başlığından da anlaşılır).</summary>
     public string Leg => Trip?.Direction.Contains("Dönüş") == true ? "Dönüş" : "Gidiş";
     public string Title => Trip != null

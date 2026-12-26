@@ -26,7 +26,7 @@ public interface ITripRepository
     // Admin işlemleri (yetki kontrolü IAdminService'te)
     List<Trip> AdminSearch(int? fromId, int? toId, DateTime? day, string? type);
     void UpdatePrice(int tripId, decimal price);
-    int CancelTrip(int tripId);
+    List<int> CancelTrip(int tripId);
     /// <summary>Bugünden sonraki iptal edilmiş seferlerin sayısı.</summary>
     int CountCancelled();
 }
@@ -138,12 +138,14 @@ public interface IMailSender
     Task SendAsync(string to, string subject, string body, string? html = null, CancellationToken ct = default);
 }
 
-/// <summary>Satın alma sonrası bilet bilgisi e-postası.</summary>
+/// <summary>Satın alma ve sefer iptali e-postaları.</summary>
 public interface IBookingMailer
 {
     bool CanSend(User user);
     /// <param name="code">Satın almada verilen PNR ya da paket kodu.</param>
     Task SendAsync(User user, string code);
+    /// <summary>Seferi admin tarafından iptal edilen yolcuya haber verir.</summary>
+    Task SendCancelledAsync(User user, List<Booking> tickets);
 }
 
 public class MailSendException(string message, Exception? inner = null) : Exception(message, inner);
@@ -184,6 +186,9 @@ public interface IAuthService
     bool ChangePassword(string currentPassword, string newPassword, out string error);
 }
 
+/// <summary>Sefer iptali e-postalarının sonucu (yolcu sayısı). Skipped: adresi doğrulanmamış ya da örnek hesap.</summary>
+public record CancelNotice(int Sent, int Failed, int Skipped);
+
 /// <summary>
 /// Admin paneli işlemleri. Her yöntem önce oturumdaki kullanıcının admin olup olmadığını kontrol eder;
 /// değilse <see cref="UnauthorizedAccessException"/> fırlatır (menüde gizlemek tek başına yeterli sayılmaz).
@@ -194,7 +199,10 @@ public interface IAdminService
     AdminStats GetStats();
     List<Trip> SearchTrips(int? fromId, int? toId, DateTime? day, string? type);
     void UpdatePrice(int tripId, decimal price);
-    int CancelTrip(int tripId);
+    /// <summary>Seferi ve biletlerini iptal eder; iptal edilen biletleri döndürür.</summary>
+    List<Booking> CancelTrip(int tripId);
+    /// <summary>İptal edilen biletlerin yolcularına e-posta gönderir (yalnızca doğrulanmış adreslere).</summary>
+    Task<CancelNotice> NotifyCancelledAsync(List<Booking> tickets);
     List<Booking> GetAllBookings();
     void CancelBooking(int bookingId);
     List<User> GetUsers();

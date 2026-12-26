@@ -480,7 +480,8 @@ public class LoginView : XtraUserControl
         _regName.Text = _regEmail.Text = _regPass.Text = _regPass2.Text = "";
         // E-posta gönderimi açıksa kod gönderilir; hesap açıktır ama doğrulanana kadar satın alma yapılamaz
         if (AppServices.Auth.MustVerify) { OpenVerify(forPurchase: false); return; }
-        Ui.Info(FindForm(), $"Hoş geldin {AppServices.Auth.CurrentUser?.FullName}! Hesabın oluşturuldu.");
+        Ui.Info(FindForm(), $"Hoş geldin {AppServices.Auth.CurrentUser?.FullName}! Hesabın oluşturuldu." +
+            (AppServices.Auth.CurrentUser?.IsAdmin == true ? "\n\nBu bilgisayardaki ilk hesap olduğu için yönetici yetkisi de verildi." : ""));
         LoggedIn?.Invoke(this, EventArgs.Empty);
     }
 }

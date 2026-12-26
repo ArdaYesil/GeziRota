@@ -7,7 +7,7 @@ namespace GeziRota.Services;
 /// Admin işlemleri. Veritabanı işini repository'ler yapar; bu sınıf yalnızca yetkiyi ve
 /// iş kurallarını (fiyat sınırı, kendi yetkisini kaldıramama vb.) denetler.
 /// </summary>
-public sealed class AdminService(IAuthService auth, ITripRepository trips, IBookingRepository bookings, IUserRepository users, IMailSender mail) : IAdminService
+public sealed class AdminService(IAuthService auth, ITripRepository trips, IBookingRepository bookings, IUserRepository users, IMailSender mail, IBookingMailer bookingMail) : IAdminService
 {
     public const decimal MaxPrice = 1_000_000m;
 
@@ -43,10 +43,27 @@ public sealed class AdminService(IAuthService auth, ITripRepository trips, IBook
         trips.UpdatePrice(tripId, Math.Round(price));
     }
 
-    public int CancelTrip(int tripId)
+    public List<Booking> CancelTrip(int tripId)
     {
         RequireAdmin();
-        return trips.CancelTrip(tripId);
+        var ids = trips.CancelTrip(tripId).ToHashSet();
+        return ids.Count == 0 ? [] : bookings.GetAll().Where(b => ids.Contains(b.Id)).ToList();
+    }
+
+    public async Task<CancelNotice> NotifyCancelledAsync(List<Booking> tickets)
+    {
+        RequireAdmin();
+        int sent = 0, failed = 0, skipped = 0;
+        // Aynı seferde birden çok bileti olan yolcuya tek e-posta gider
+        foreach (var group in tickets.GroupBy(t => t.UserId))
+        {
+            var first = group.First();
+            var user = new User { Id = first.UserId, FullName = first.UserName, Email = first.UserEmail, EmailState = first.UserEmailState };
+            if (!bookingMail.CanSend(user)) { skipped++; continue; }
+            try { await bookingMail.SendCancelledAsync(user, group.ToList()); sent++; }
+            catch (MailSendException) { failed++; }
+        }
+        return new CancelNotice(sent, failed, skipped);
     }
 
     public List<Booking> GetAllBookings()

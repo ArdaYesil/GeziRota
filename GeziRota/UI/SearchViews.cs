@@ -36,6 +36,14 @@ public class TicketSearchView : XtraUserControl
     private string _emptyText = "Güzergâhı ve tarihi seçip \"Ara\"ya bas.";
     private readonly Action<string?> _setNotice;
 
+    // Gidiş-dönüş: önce iki yön seçilir, sonra ikisi birlikte satın alınır
+    private bool _pairing;
+    private Trip? _outbound, _inbound;
+    private readonly PanelControl _pairBar = new() { Dock = DockStyle.Top, Height = Theme.Px(62), BorderStyle = BorderStyles.NoBorder, Padding = Theme.Px(24, 0, 24, 10), Visible = false };
+    private readonly LabelControl _pairText = new() { Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None, AllowHtmlString = true, Padding = Theme.Px(12, 0, 12, 0) };
+    private readonly SimpleButton _pairBuy;
+    private readonly EditorButton _rowButton;
+
     public TicketSearchView()
     {
         Dock = DockStyle.Fill;
@@ -108,7 +116,29 @@ public class TicketSearchView : XtraUserControl
                      (nameof(Trip.FreeSeats), 42), (nameof(Trip.Price), 74), (nameof(Trip.Source), 84) })
             _view.Columns[field].MinWidth = Theme.Px(min);
         Ui.AddActionColumn<Trip>(_grid, _view, "Satın Al", t =>
-            CheckoutView.Buy(FindForm(), new CartItem { Trip = t, People = (int)_people.Value }));
+        {
+            if (_pairing) Pick(t);
+            else CheckoutView.Buy(FindForm(), new CartItem { Trip = t, People = (int)_people.Value });
+        });
+        _rowButton = ((DevExpress.XtraEditors.Repository.RepositoryItemButtonEdit)_view.Columns["_action_Satın Al"].ColumnEdit).Buttons[0];
+        // Seçilen gidiş ve dönüş satırı turkuaz görünür
+        _view.RowStyle += (_, e) =>
+        {
+            if (e.RowHandle < 0 || _view.GetRow(e.RowHandle) is not Trip t || (t != _outbound && t != _inbound)) return;
+            e.Appearance.BackColor = Theme.PrimaryLight;
+            e.Appearance.ForeColor = Theme.PrimaryDark;
+            e.HighPriority = true;
+        };
+        _pairBuy = Ui.AccentButton("Birlikte Satın Al", (_, _) => BuyPair());
+        _pairBuy.Dock = DockStyle.Right;
+        _pairBuy.Width = Theme.Px(190);
+        Theme.Back(_pairBar, Theme.Background);
+        _pairText.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        _pairText.Appearance.BackColor = Theme.PrimaryLight;
+        _pairText.Appearance.Options.UseBackColor = true;
+        _pairBar.Controls.Add(_pairText);
+        _pairBar.Controls.Add(_pairBuy);
+        _people.EditValueChanged += (_, _) => RenderPair();
         Ui.EmptyText(_view, () => _emptyText);
 
         var (noticeHost, setNotice) = Ui.NoticeBar();
@@ -116,6 +146,7 @@ public class TicketSearchView : XtraUserControl
         _setNotice(Ui.FlightNotice(null));
 
         Controls.Add(Ui.Card(_grid));
+        Controls.Add(_pairBar);
         Controls.Add(noticeHost);
         Controls.Add(bar);
         Controls.Add(modeBar);
@@ -149,6 +180,7 @@ public class TicketSearchView : XtraUserControl
         if (type != "Uçak") _isRoundTrip = false;
         UpdateModeUi();
         _grid.DataSource = null;
+        SetPairing(false);
         _emptyText = $"{type} seferi aramak için güzergâhı ve tarihi seçip \"Ara\"ya bas.";
         if (_searched) Search();   // daha önce arandıysa yeni türde hemen ara
     }
@@ -195,13 +227,62 @@ public class TicketSearchView : XtraUserControl
             _dirCol.GroupIndex = roundTrip ? 0 : -1;
             _grid.DataSource = list;
             if (roundTrip) _view.ExpandAllGroups();
+            SetPairing(roundTrip && list.Any(IsReturn) && !list.All(IsReturn));
             _setNotice(_mode switch { "Uçak" => Ui.FlightNotice(notice), "Otobüs" => Ui.BusNotice(notice, list), _ => null });
         }
         finally { Cursor = Cursors.Default; }
     }
 
+    // ---------- Gidiş-dönüş seçimi
+
+    private static bool IsReturn(Trip t) => t.Direction.Contains("Dönüş");
+
+    /// <summary>İki yönde de uçuş varsa satırlardaki düğme "Seç" olur; yoksa her uçuş tek başına alınır.</summary>
+    private void SetPairing(bool on)
+    {
+        _pairing = on;
+        _outbound = _inbound = null;
+        _rowButton.Caption = on ? "Seç" : "Satın Al";
+        _pairBar.Visible = on;
+        RenderPair();
+        _view.LayoutChanged();
+    }
+
+    /// <summary>Uçuşu kendi yönü için seçer; seçili uçuşa yeniden basılırsa seçim kalkar.</summary>
+    private void Pick(Trip t)
+    {
+        if (IsReturn(t)) _inbound = _inbound == t ? null : t;
+        else _outbound = _outbound == t ? null : t;
+        RenderPair();
+        _view.LayoutChanged();
+    }
+
+    /// <summary>Dönüş, gidiş uçağı varmadan kalkıyorsa ikisi birlikte alınamaz.</summary>
+    private bool PairFits => _outbound != null && _inbound != null && _inbound.DepartTime > _outbound.ArriveTime;
+
+    private void RenderPair()
+    {
+        static string Short(Trip t) => $"{t.Company} {t.Code}, {t.DepartTime:dd MMM HH:mm}";
+        _pairText.Text = (_outbound, _inbound) switch
+        {
+            (null, null) => "Önce gidiş, sonra dönüş uçuşunu <b>Seç</b>; ikisini birlikte satın al.",
+            ({ } o, null) => $"<b>Gidiş:</b> {Short(o)}   ·   Şimdi dönüş uçuşunu seç.",
+            (null, { } i) => $"<b>Dönüş:</b> {Short(i)}   ·   Şimdi gidiş uçuşunu seç.",
+            ({ } o, { } i) when !PairFits => $"⚠  Dönüş uçuşu, gidiş uçuşu {o.ArriveTime:dd MMM HH:mm} saatinde varmadan kalkıyor. Daha geç bir dönüş seç.",
+            ({ } o, { } i) => $"<b>Gidiş:</b> {Short(o)}   ·   <b>Dönüş:</b> {Short(i)}   ·   <b>Toplam {(o.Price + i.Price) * _people.Value:#,##0} ₺</b> ({_people.Value:0} yolcu)"
+        };
+        _pairBuy.Enabled = PairFits;
+    }
+
+    private void BuyPair()
+    {
+        if (!PairFits) return;
+        CartItem Item(Trip t) => new() { Trip = t, People = (int)_people.Value };
+        CheckoutView.Buy(FindForm(), Item(_outbound!), Item(_inbound!));
+    }
+
     /// <summary>Sefer çıkmadığında nedenini türe göre açıklar.</summary>
-    private string NoTripText(City from, City to) => _mode switch
+    private string NoTripText(City from, City to) => (_date.DateTime.Date == DateTime.Today ? "Kalkmış seferler listelenmez. " : "") + _mode switch
     {
         "Uçak" => $"{from.Name} → {to.Name} için bu tarihte uçuş bulunamadı.\nUçak, havalimanı olan ve aralarında 250 km'den fazla mesafe bulunan şehirler arasında var.",
         "Otobüs" => $"{from.Name} → {to.Name} için otobüs seferi yok.\nOtobüs yalnızca yurt içinde, 1.600 km'den kısa güzergâhlarda var. Yurt dışı için uçağı dene.",
@@ -282,10 +363,12 @@ public class HotelSearchView : XtraUserControl
         Ui.Col(_view, nameof(Hotel.Name), "Otel", 230).AppearanceCell.FontStyleDelta = FontStyle.Bold;
         Ui.Col(_view, nameof(Hotel.StarText), "Yıldız", 100).AppearanceCell.ForeColor = Color.FromArgb(214, 150, 0);
         Ui.RatingCol(_view, 55);
-        Ui.Col(_view, nameof(Hotel.Features), "Özellik / adres", 300);
+        Ui.Col(_view, nameof(Hotel.Features), "Özellik / adres", 210);
         Ui.Col(_view, nameof(Hotel.PricePerNight), "Tahmini gecelik", 140, Ui.Money);
-        Ui.Col(_view, nameof(Hotel.Nights), "Gece", 50);
+        Ui.Col(_view, nameof(Hotel.Nights), "Gece", 50).MinWidth = Theme.Px(52);
+        Ui.Col(_view, nameof(Hotel.FreeRooms), "Boş oda", 75).MinWidth = Theme.Px(75);
         Ui.Col(_view, nameof(Hotel.TotalPrice), "Toplam", 100, Ui.Money).AppearanceCell.FontStyleDelta = FontStyle.Bold;
+        _view.Columns[nameof(Hotel.TotalPrice)].MinWidth = Theme.Px(90);   // tutar dar ekranda da kesilmesin
         Ui.AddActionColumn<Hotel>(_grid, _view, "Rezerve Et", h =>
             CheckoutView.Buy(FindForm(), new CartItem { Hotel = h, CheckIn = _in.DateTime.Date, CheckOut = _out.DateTime.Date, People = (int)_people.Value }));
         Ui.AddActionColumn<Hotel>(_grid, _view, "Haritada Gör", h =>
@@ -293,7 +376,10 @@ public class HotelSearchView : XtraUserControl
             if (h is { Lat: { } lat, Lon: { } lon }) Ui.OpenMap(lat, lon);
             else Ui.Info(FindForm(), "Bu örnek otelin konumu yok.");
         }, Theme.Primary);
-        Ui.EmptyText(_view, "Şehri ve tarihleri seçip \"Otel Ara\"ya bas.");
+        Ui.EmptyText(_view, () => _grid.DataSource == null
+            ? "Şehri ve tarihleri seçip \"Otel Ara\"ya bas."
+            : "Bu tarihlerde yeterli boş odası olan otel kalmadı. Başka bir tarih ya da şehir dene.");
+        CheckoutView.Purchased += (_, _) => { if (!IsDisposed && _grid.DataSource != null) Search(); };
 
         (var notice, _setNotice) = Ui.NoticeBar();
         _setNotice(null);

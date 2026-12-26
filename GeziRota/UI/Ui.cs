@@ -95,8 +95,8 @@ public static class Ui
 
     /// <summary>Listelenen otellerin kaynağı: gerçek (OpenStreetMap) ya da örnek.</summary>
     public static string HotelNotice(List<Hotel> hotels) => hotels.Any(h => h.IsReal)
-        ? "Otel adları ve konumları gerçektir, fiyatlar tahminidir. © OpenStreetMap katkıcıları (ODbL)"
-        : "Bu şehirde örnek oteller gösteriliyor; adlar ve fiyatlar gerçek değildir.";
+        ? "Otel adları ve konumları gerçektir; fiyatlar ve boş odalar tahminidir. © OpenStreetMap katkıcıları (ODbL)"
+        : "Bu şehirde örnek oteller gösteriliyor; adlar, fiyatlar ve boş odalar gerçek değildir.";
 
     /// <summary>Puan sütunu; gerçek otellerin puanı bilinmediği için listede puanlı otel yoksa gizlenir.</summary>
     public static void RatingCol(GridView view, int width)

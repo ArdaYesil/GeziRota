@@ -90,10 +90,10 @@ bu yüzden sohbete kişisel bilgi yazılmamalıdır. Uygulama Gemini'ye hesap ya
 | Ekran | Ne yapar |
 |---|---|
 | Keşfet (AI) | Kalkış, tarih, kişi, bütçe, ilgi alanı ve serbest not → AI 3 yer önerir; **Rastgele Bir Yer Öner** sürpriz tek yer seçer. Seçilen yer için *"Bu bileti alırsan burada kalırsın"* paketi (gidiş + dönüş + otel), gün gün plan, tüm biletler ve oteller |
-| Bilet Ara | Üstteki **Uçak / Otobüs / Tren** düğmeleriyle sefer arama ve satın alma; uçakta **tek yön** ya da **gidiş-dönüş** |
-| Otel Ara | Şehir ve tarihe göre otel arama, rezervasyon |
+| Bilet Ara | Üstteki **Uçak / Otobüs / Tren** düğmeleriyle sefer arama ve satın alma; uçakta **tek yön** ya da **gidiş-dönüş** (iki uçuş seçilip birlikte alınır). Kalkmış seferler listelenmez |
+| Otel Ara | Şehir ve tarihe göre otel arama, rezervasyon; her otelin gecelik oda sınırı vardır (yıldıza göre tahmini), dolu otel listelenmez |
 | AI Asistan | DevExpress **AIChatControl** + Gemini ile sohbet |
-| Admin Paneli | Yalnızca **admin yetkisi** olanlara görünür: seferleri filtreleme, **fiyat güncelleme**, **sefer iptali** (o seferin biletleri de iptal olur), tüm rezervasyonlar, kullanıcı bilgileri ve arama, **geçici şifre oluşturma** (şifreler özet olarak saklanır, admin de göremez), yetki verme / kaldırma, Excel / PDF |
+| Admin Paneli | Yalnızca **admin yetkisi** olanlara görünür: seferleri filtreleme, **fiyat güncelleme**, **sefer iptali** (o seferin biletleri de iptal olur, doğrulanmış yolculara e-posta gider), tüm rezervasyonlar, kullanıcı bilgileri ve arama, **geçici şifre oluşturma** (şifreler özet olarak saklanır, admin de göremez), yetki verme / kaldırma, Excel / PDF |
 | Ödeme | "Satın Al" deyince açılan sayfa (giriş gerekir): adımlar (Koltuk → Ödeme → Onay), **koltuk planı** (otobüs 2+1, uçak 3+3, tren vagon vagon; dolu koltuklar gri, "Benim yerime seç" yan yana yer bulur), sipariş özeti, kart / havale seçimi, yazdıkça dolan kart önizlemesi, kart numarası (Luhn), son kullanma ve CVV kontrolü, numaranın yalnızca ilk 4 ve son 4 hanesi görünür, taksit sayısına göre artan taksit bedeli; onayda rezervasyon kodu. **Demo ödeme:** gerçek ödeme alınmaz, kart bilgisi saklanmaz |
 | Giriş Yap / Kayıt Ol | Misafirin menüsünde görünür; ana pencerede tam ekran sayfa olarak açılır; e-posta koduyla hesap doğrulama ve **Şifremi unuttum** |
 | E-posta Ayarları | Kodları ve biletleri gönderen Gmail hesabı ve deneme e-postası (yalnızca admin) |
@@ -108,7 +108,8 @@ bu yüzden sohbete kişisel bilgi yazılmamalıdır. Uygulama Gemini'ye hesap ya
 - Renkler tek yerde, `UI/Theme.cs` içinde: ana renk deniz turkuazı, satın al / rezerve et düğmeleri mercan rengi
 - Ekrana göre otomatik ölçek: yazılar, düğmeler ve boşluklar farklı laptop ekranlarında aynı oranda büyüyüp küçülür
 - Keşfet ekranındaki öneriler tıklanabilir kartlar; paket önerisi ulaşım ve konaklama kutularıyla gösterilir (DevExpress HtmlContentControl, HTML + CSS)
-- **Admin yetkisi:** Koda hiçbir admin hesabı yazılmaz. İlk admin, veritabanında `UPDATE Users SET IsAdmin = 1 WHERE Email = '...'` ile atanır; sonrakiler Admin Paneli > Kullanıcılar sekmesinden verilir. Yetki yalnızca menüde gizlenmez, her admin işlemi `AdminService` içinde de kontrol edilir.
+- **Admin yetkisi:** Koda hiçbir admin hesabı yazılmaz. Bilgisayardaki **ilk hesap** kendiliğinden admin olur (veritabanında hiç kullanıcı yokken açılan hesap); sonrakiler Admin Paneli > Kullanıcılar sekmesinden verilir. Yetki yalnızca menüde gizlenmez, her admin işlemi `AdminService` içinde de kontrol edilir.
+- **Yanlış şifre:** Aynı adrese arka arkaya 5 yanlış denemeden sonra 1 dakika beklenir; her yeni yanlışta süre iki katına çıkar (en çok 15 dakika)
 - Misafir menüde yalnızca **Giriş Yap / Kayıt Ol** görür; giriş yapınca **Hesabım, Seferlerim, Rezervasyonlarım ve Gezi Planlarım** açılır, çıkış yapılınca gizlenir
 - Giriş / kayıt ayrı pencere değil, ana pencerede bir sayfadır (`UI/LoginView.cs`)
 - Boyutlar ekran ölçeğine (%100, %125, %150) göre büyür
@@ -133,7 +134,8 @@ GeziRota/
   Services/AppServices.cs       Nesnelerin kurulduğu yer (composition root)
   Services/AuthService.cs       Kayıt / giriş / profil, PBKDF2-SHA256 şifre özeti
   Services/EmailCodes.cs        6 haneli tek kullanımlık e-posta kodları
-  Services/BookingMailer.cs     Satın alınan biletlerin e-postası
+  Services/BookingMailer.cs     Satın alma ve sefer iptali e-postaları
+  Services/LoginGuard.cs        Yanlış şifre denemelerinde bekletme
   Services/MailSender.cs        Gmail ile e-posta gönderimi (SMTP, TLS)
   Services/RecommendationServiceBase.cs  Öneri motorlarının soyut tabanı + yedekli RecommendationEngine
   Services/GeminiRecommendationService.cs   Gemini ile öneri (JSON şemalı çıktı)
