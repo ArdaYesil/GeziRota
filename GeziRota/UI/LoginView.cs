@@ -36,7 +36,7 @@ public class LoginView : XtraUserControl
     private readonly FormFeedback _resetFeedback = new();
     private readonly XtraTabPage _loginPage = new() { Text = "Giriş Yap" };
     private readonly XtraTabPage _regPage = new() { Text = "Kayıt Ol" };
-    private readonly XtraTabPage _codePage = new() { Text = "E-postanı Doğrula", PageVisible = false };
+    private readonly XtraTabPage _codePage = new() { Text = "Hesabını Doğrula", PageVisible = false };
     private readonly XtraTabPage _forgotPage = new() { Text = "Şifremi Unuttum", PageVisible = false };
     private readonly XtraTabPage _resetPage = new() { Text = "Yeni Şifre", PageVisible = false };
     private bool _sending;
@@ -111,6 +111,8 @@ public class LoginView : XtraUserControl
         Controls.Add(_formSide);
         Controls.Add(_hero);
         Resize += (_, _) => Arrange();
+        // Doğrulama adımındayken çıkış yapılırsa giriş formuna dön
+        AppServices.Auth.SessionChanged += (_, _) => { if (!AppServices.Auth.IsLoggedIn && _codePage.PageVisible) ShowPage(_loginPage); };
 
         _loginPass.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) DoLogin(); };
         _regPass2.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) DoRegister(); };
@@ -133,8 +135,9 @@ public class LoginView : XtraUserControl
         _forgotFeedback.Watch(_forgotEmail);
         _resetFeedback.Watch(_resetCode, _resetPass, _resetPass2);
 
-        _codePage.Controls.Add(BuildLayout(_codeFeedback, Ui.AccentButton("Onayla ve Hesabı Aç", (_, _) => FinishRegister()), _codeInfo,
-            Links(("Yeni kod gönder", () => SendRegisterCode(resend: true)), ("Bilgileri düzelt", () => ShowPage(_regPage))),
+        _codePage.Controls.Add(BuildLayout(_codeFeedback, Ui.AccentButton("Hesabımı Doğrula", (_, _) => ConfirmCode()), _codeInfo,
+            Links(("Yeni kod gönder", () => SendVerifyCode(resend: true)), ("Adresim yanlış", () => (FindForm() as MainForm)?.Navigate("account")),
+                  ("Sonra doğrula", () => Cancelled?.Invoke(this, EventArgs.Empty))),
             ("Doğrulama kodu", _code)));
 
         var forgotInfo = InfoLabel();
@@ -149,7 +152,7 @@ public class LoginView : XtraUserControl
         new PasswordHint(_resetPass, _resetPass2).AddBelow(resetLayout, resetLayout.GetItemByControl(_resetPass2));
         _resetPage.Controls.Add(resetLayout);
 
-        _code.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) FinishRegister(); };
+        _code.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) ConfirmCode(); };
         _forgotEmail.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) SendResetCode(resend: false); };
         _resetPass2.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) FinishReset(); };
     }
@@ -207,24 +210,40 @@ public class LoginView : XtraUserControl
         else sent();
     }
 
-    private void SendRegisterCode(bool resend)
+    /// <summary>Doğrulama adımını açar: oturumdaki hesabın adresine kod gider, kod onaylanınca akış devam eder.</summary>
+    /// <param name="forPurchase">Doğrulanmamış hesapla satın almaya çalışıldı.</param>
+    private void OpenVerify(bool forPurchase)
     {
-        var email = _regEmail.Text.Trim();
-        SendCode(CodePurpose.Register, email, resend, resend ? _codeFeedback : _regFeedback, () =>
-        {
-            _codeInfo.Text = $"{email} adresine 6 haneli bir kod gönderdik. Kod {EmailCodes.Lifetime.TotalMinutes:0} dakika geçerli. Görünmüyorsa spam klasörüne bak.";
-            _code.Text = "";
-            ShowPage(_codePage);
-            if (resend) _codeFeedback.Success("Yeni kod gönderildi", "Önceki kod artık geçerli değil.");
-            _code.Focus();
-        });
+        var email = AppServices.Auth.CurrentUser!.Email;
+        _codeInfo.Text = $"{email} adresine 6 haneli bir kod gönderiyoruz. Kod {EmailCodes.Lifetime.TotalMinutes:0} dakika geçerli. Görünmüyorsa spam klasörüne bak.";
+        _code.Text = "";
+        ShowPage(_codePage);
+        SendVerifyCode(resend: false, forPurchase);
     }
 
-    private void FinishRegister()
+    private void SendVerifyCode(bool resend, bool forPurchase = false)
+    {
+        if (AppServices.Auth.CurrentUser is not { } user) return;
+        void Message()
+        {
+            if (forPurchase) _codeFeedback.Error("Hesabınızı doğrulayın", "Satın alma için e-postana gelen kodu yaz. Onaylanınca satın alma kaldığı yerden devam eder.");
+            else if (resend) _codeFeedback.Success("Yeni kod gönderildi", "Önceki kod artık geçerli değil.");
+            else _codeFeedback.Success("Hesabın oluşturuldu", "Bilet ve otel satın alabilmek için e-postana gelen kodu yaz.");
+        }
+        SendCode(CodePurpose.ConfirmEmail, user.Email, resend, _codeFeedback, () =>
+        {
+            _codeInfo.Text = _codeInfo.Text.Replace("gönderiyoruz", "gönderdik");
+            Message();
+            _code.Focus();
+        });
+        if (_sending && !resend) Message();   // e-posta giderken de neden bu sayfanın açıldığı görünsün
+    }
+
+    private void ConfirmCode()
     {
         _codeFeedback.Clear();
-        if (AppServices.Auth.Register(_regName.Text, _regEmail.Text, _regPass.Text, out var error, _code.Text)) { Welcome(); return; }
-        _codeFeedback.Error("Hesap açılamadı", error);
+        if (AppServices.Auth.ConfirmEmail(_code.Text, out var error)) { LoggedIn?.Invoke(this, EventArgs.Empty); return; }
+        _codeFeedback.Error("Hesap doğrulanamadı", error);
     }
 
     private void OpenForgot()
@@ -327,7 +346,7 @@ public class LoginView : XtraUserControl
         _heroBox.Controls.Add(TextLabel("✔  Yapay zekâ sana uygun yeri önerir\n✔  Uçak, otobüs ve tren biletleri\n✔  Otel rezervasyonu tek tıkla\n✔  Gezi planların hep elinin altında", 11f, light, 118));
         _heroBox.Controls.Add(Gap(16, Theme.Primary));
         _heroBox.Controls.Add(TextLabel("Bileti, oteli ve gezi planını tek yerden ayarla.", 15f, light, 64));
-        _heroBox.Controls.Add(TextLabel("✈ GeziRota", 30f, Color.White, 62, FontStyle.Bold));
+        _heroBox.Controls.Add(TextLabel("✈ BiletRota", 30f, Color.White, 62, FontStyle.Bold));
         _heroBox.Controls.Add(_reason);
         _hero.Controls.Add(_heroBox);
     }
@@ -374,6 +393,15 @@ public class LoginView : XtraUserControl
         ShowPage(register ? _regPage : _loginPage);
         Arrange();
         BeginInvoke(() => (register ? _regName : _loginEmail).Focus());
+    }
+
+    /// <summary>Sayfa, doğrulanmamış hesapla satın almaya çalışınca açıldı.</summary>
+    public void PrepareVerify()
+    {
+        _reason.Text = "🔒  Satın alma için önce hesabını doğrula.";
+        _visit++;
+        Arrange();
+        OpenVerify(forPurchase: true);
     }
 
     private static LayoutControl BuildLayout(FormFeedback feedback, SimpleButton button, LabelControl? info, LabelControl? links,
@@ -424,10 +452,7 @@ public class LoginView : XtraUserControl
             _regFeedback.Error("Şifreler eşleşmiyor", "\"Şifre\" ve \"Şifre (tekrar)\" alanlarına aynı şifreyi yaz.");
             return;
         }
-        // E-posta gönderimi açıksa hesap, adrese gelen kod onaylanınca açılır; kapalıysa hemen açılır
-        var useCode = AppServices.Auth.UsesEmailCodes;
-        if (!(useCode ? AppServices.Auth.CheckRegistration(_regName.Text, _regEmail.Text, _regPass.Text, out var error)
-                      : AppServices.Auth.Register(_regName.Text, _regEmail.Text, _regPass.Text, out error)))
+        if (!AppServices.Auth.Register(_regName.Text, _regEmail.Text, _regPass.Text, out var error))
         {
             switch (AppServices.Auth.LastErrorField)
             {
@@ -451,15 +476,11 @@ public class LoginView : XtraUserControl
             }
             return;
         }
-        if (useCode) SendRegisterCode(resend: false);
-        else Welcome();
-    }
-
-    private void Welcome()
-    {
         AppServices.Auth.Login(_regEmail.Text, _regPass.Text, out _);
+        _regName.Text = _regEmail.Text = _regPass.Text = _regPass2.Text = "";
+        // E-posta gönderimi açıksa kod gönderilir; hesap açıktır ama doğrulanana kadar satın alma yapılamaz
+        if (AppServices.Auth.MustVerify) { OpenVerify(forPurchase: false); return; }
         Ui.Info(FindForm(), $"Hoş geldin {AppServices.Auth.CurrentUser?.FullName}! Hesabın oluşturuldu.");
-        _regName.Text = _regEmail.Text = "";
         LoggedIn?.Invoke(this, EventArgs.Empty);
     }
 }

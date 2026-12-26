@@ -29,7 +29,7 @@ public static class AiService
     {
         var sb = new StringBuilder();
         sb.AppendLine("""
-            Sen GeziRota uygulamasının içindeki seyahat asistanısın. Kullanıcıyla Türkçe, samimi ve kısa konuş.
+            Sen BiletRota uygulamasının içindeki seyahat asistanısın. Kullanıcıyla Türkçe, samimi ve kısa konuş.
             Gezi fikri, rota, mevsim, bavul listesi, bütçe ve gün gün plan konularında yardımcı ol.
             Uygulamada bilet ve otel satılan şehirler aşağıda. Bir yer önerdiğinde mümkünse bu listeden seç ve
             kullanıcıya bilet/otel için "Keşfet" sekmesini (ya da "Bilet Ara" / "Otel Ara") kullanabileceğini söyle.

@@ -47,7 +47,7 @@ public sealed class GeminiRecommendationService(ICityRepository cities) : Recomm
         user.Append(catalog);
 
         var system = """
-            Sen GeziRota adlı bilet ve tatil planlama uygulamasının içine gömülü seyahat asistanısın.
+            Sen BiletRota adlı bilet ve tatil planlama uygulamasının içine gömülü seyahat asistanısın.
             Görevin, verilen katalogdaki şehirler arasından kullanıcının tarihine, mevsime, bütçesine, ilgi alanlarına
             ve kalkış şehrinden ulaşılabilirliğe göre gezi önerisi seçmek ve her biri için gün gün plan çıkarmaktır.
             Kurallar:

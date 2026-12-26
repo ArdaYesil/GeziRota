@@ -13,7 +13,7 @@ public sealed class GmailSender(Func<(string Address, string Password)> account,
 
     public bool IsConfigured => account() is { Address.Length: > 0, Password.Length: > 0 };
 
-    public async Task SendAsync(string to, string subject, string body, CancellationToken ct = default)
+    public async Task SendAsync(string to, string subject, string body, string? html = null, CancellationToken ct = default)
     {
         var (address, password) = account();
         if (address.Length == 0 || password.Length == 0) throw new MailSendException("E-posta gönderimi ayarlanmamış.");
@@ -22,10 +22,11 @@ public sealed class GmailSender(Func<(string Address, string Password)> account,
         limit.CancelAfter(Timeout);
         try
         {
-            using var message = new MailMessage(new MailAddress(address, "GeziRota", Encoding.UTF8), new MailAddress(to))
+            using var message = new MailMessage(new MailAddress(address, "BiletRota", Encoding.UTF8), new MailAddress(to))
             {
                 Subject = subject, Body = body, SubjectEncoding = Encoding.UTF8, BodyEncoding = Encoding.UTF8
             };
+            if (html != null) message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(html, Encoding.UTF8, "text/html"));
             using var client = new SmtpClient(host, port) { EnableSsl = useTls, Credentials = new NetworkCredential(address, password) };
             // Bağlantı kurulurken pencere donmasın diye arka planda
             await Task.Run(() => client.SendMailAsync(message, limit.Token), limit.Token);

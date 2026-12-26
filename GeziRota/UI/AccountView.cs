@@ -153,7 +153,7 @@ public class AccountView : AccountViewBase
         sb.Append("<div class='profile'>")
           .Append($"<div class='avatar'>{H(Initials(user.FullName))}</div>")
           .Append($"<div class='who'><div class='name'>{H(user.FullName)}</div><div class='mail'>{H(user.Email)}</div>")
-          .Append("<div class='member'>✔ GeziRota üyesi</div></div></div>");
+          .Append("<div class='member'>✔ BiletRota üyesi</div></div></div>");
         sb.Append("<div class='stats'>")
           .Append(Stat(upcoming.Count.ToString(), "Yaklaşan sefer", "mytrips"))
           .Append(Stat(active.ToString(), "Rezervasyon", "bookings"))
@@ -210,7 +210,7 @@ public class AccountView : AccountViewBase
         var state = AppServices.Auth.CurrentUser?.EmailState;
         _mailState.Text = address != null ? "Kod gelmedi mi?  <href=send>Yeni kod gönder</href>"
             : state == EmailState.Verified ? Colored(Theme.Success, "✔ Doğrulandı")
-            : state == EmailState.NoMail ? Colored(Theme.Muted, "Örnek hesap: bu adrese e-posta gönderilmez")
+            : state == EmailState.NoMail ? Colored(Theme.Success, "✔ Doğrulandı") + Colored(Theme.Muted, "   (örnek hesap, e-posta gönderilmez)")
             : AppServices.Auth.UsesEmailCodes ? Colored(Theme.Muted, "Henüz doğrulanmadı") + "   <href=send>Kod gönder</href>"
             : Colored(Theme.Muted, "Henüz doğrulanmadı");
     }

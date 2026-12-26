@@ -20,7 +20,7 @@ public sealed class WikipediaService : IWikipediaService
     private static HttpClient CreateClient()
     {
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("GeziRota/1.0 (desktop travel planner)");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("BiletRota/1.0 (desktop travel planner)");
         return http;
     }
 

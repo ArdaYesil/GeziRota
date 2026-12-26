@@ -134,13 +134,22 @@ public interface IMailSender
 {
     /// <summary>Gönderen hesap girilmiş mi? Girilmemişse e-posta doğrulaması istenmez.</summary>
     bool IsConfigured { get; }
-    Task SendAsync(string to, string subject, string body, CancellationToken ct = default);
+    /// <param name="html">Verilirse e-posta görsel biçimde açılır; düz metin yedek olarak kalır.</param>
+    Task SendAsync(string to, string subject, string body, string? html = null, CancellationToken ct = default);
+}
+
+/// <summary>Satın alma sonrası bilet bilgisi e-postası.</summary>
+public interface IBookingMailer
+{
+    bool CanSend(User user);
+    /// <param name="code">Satın almada verilen PNR ya da paket kodu.</param>
+    Task SendAsync(User user, string code);
 }
 
 public class MailSendException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>E-posta kodunun ne için istendiği.</summary>
-public enum CodePurpose { Register, ResetPassword, ConfirmEmail }
+public enum CodePurpose { ResetPassword, ConfirmEmail }
 
 /// <summary>Kayıt, giriş, oturum ve profil işlemleri.</summary>
 public interface IAuthService
@@ -152,16 +161,21 @@ public interface IAuthService
     AuthField LastErrorField { get; }
     event EventHandler? SessionChanged;
 
-    /// <summary>E-posta gönderimi açık mı? Açıksa kayıt ve adres değişikliği kodla onaylanır.</summary>
+    /// <summary>E-posta gönderimi açık mı? Açıksa hesaplar e-postaya gelen kodla doğrulanır.</summary>
     bool UsesEmailCodes { get; }
 
     /// <summary>Adrese 6 haneli kod gönderir; sorun varsa açıklamasını, yoksa null döndürür.</summary>
-    /// <param name="resend">Kullanıcı yeni kod istedi. false ise az önce gönderilen kod varken yenisi gönderilmez.</param>
+    /// <param name="resend">Kullanıcı yeni kod istedi. false ise geçerli bir kod varken yenisi gönderilmez.</param>
     Task<string?> SendCodeAsync(CodePurpose purpose, string email, bool resend = false);
 
-    /// <summary>Kayıt bilgilerini denetler, hesap açmaz (kod gönderilmeden önce).</summary>
-    bool CheckRegistration(string fullName, string email, string password, out string error);
-    bool Register(string fullName, string email, string password, out string error, string? code = null);
+    /// <summary>Oturumdaki hesabın satın almadan önce doğrulanması gerekiyor mu?</summary>
+    /// <remarks>E-posta gönderimi kapalıysa ya da hesap örnekse kod gönderilemez; bunlardan doğrulama istenmez.</remarks>
+    bool MustVerify { get; }
+
+    /// <summary>Oturumdaki hesabı, adresine gönderilen kodla doğrular.</summary>
+    bool ConfirmEmail(string code, out string error);
+
+    bool Register(string fullName, string email, string password, out string error);
     bool ResetPassword(string email, string code, string newPassword, out string error);
     bool Login(string email, string password, out string error);
     void Logout();

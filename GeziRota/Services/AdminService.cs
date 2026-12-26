@@ -124,8 +124,8 @@ public sealed class AdminService(IAuthService auth, ITripRepository trips, IBook
     {
         RequireAdmin();
         var address = AppSettings.Current.MailAddress;
-        await mail.SendAsync(address, "GeziRota deneme e-postası",
-            "Merhaba,\n\nBu bir deneme e-postasıdır. Bunu okuyorsan GeziRota doğrulama kodlarını gönderebiliyor demektir.\n\nGeziRota");
+        await mail.SendAsync(address, "BiletRota deneme e-postası",
+            "Merhaba,\n\nBu bir deneme e-postasıdır. Bunu okuyorsan BiletRota doğrulama kodlarını gönderebiliyor demektir.\n\nBiletRota");
         return address;
     }
 

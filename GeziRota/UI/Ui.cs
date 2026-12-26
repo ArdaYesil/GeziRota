@@ -207,7 +207,7 @@ public static class Ui
         link.CreateReportHeaderArea += (_, e) =>
         {
             e.Graph.Font = new Font(Theme.FontName, 13f, FontStyle.Bold);
-            e.Graph.DrawString($"GeziRota – {title}", Theme.PrimaryDark, new RectangleF(0, 0, 700, 28), DevExpress.XtraPrinting.BorderSide.None);
+            e.Graph.DrawString($"BiletRota – {title}", Theme.PrimaryDark, new RectangleF(0, 0, 700, 28), DevExpress.XtraPrinting.BorderSide.None);
             e.Graph.Font = small;
             e.Graph.DrawString($"Oluşturulma: {DateTime.Now:dd.MM.yyyy HH:mm}", Theme.Muted, new RectangleF(0, 28, 700, 22), DevExpress.XtraPrinting.BorderSide.None);
         };
@@ -259,10 +259,10 @@ public static class Ui
         return bar;
     }
 
-    public static void Info(IWin32Window? owner, string text, string caption = "GeziRota") =>
+    public static void Info(IWin32Window? owner, string text, string caption = "BiletRota") =>
         XtraMessageBox.Show(owner, text, caption, MessageBoxButtons.OK, MessageBoxIcon.Information);
 
-    public static void Warn(IWin32Window? owner, string text, string caption = "GeziRota") =>
+    public static void Warn(IWin32Window? owner, string text, string caption = "BiletRota") =>
         XtraMessageBox.Show(owner, text, caption, MessageBoxButtons.OK, MessageBoxIcon.Warning);
 
     /// <summary>Düğme oluşturur. primary: turkuaz ana düğme; diğerleri temanın sade düğmesi.</summary>

@@ -56,14 +56,13 @@ public sealed class AuthService(IUserRepository users, IMailSender mail, EmailCo
         var owner = users.FindByEmail(email)?.user;
         var allowed = purpose switch
         {
-            CodePurpose.Register => owner == null,
             CodePurpose.ResetPassword => owner?.EmailState == EmailState.Verified,
             _ => CurrentUser != null && (owner == null || owner.Id == CurrentUser.Id && owner.EmailState != EmailState.NoMail)
         };
         // Şifre sıfırlamada adresin kayıtlı olup olmadığı söylenmez: e-posta gitmese de aynı ekran açılır
         if (!allowed && purpose != CodePurpose.ResetPassword) return "Bu adrese kod gönderilemiyor.";
 
-        if (!resend && _codes.SentJustNow(purpose, email)) return null;
+        if (!resend && _codes.IsPending(purpose, email)) return null;
         if (_codes.Create(purpose, email, out var error) is not { } code) return error;
         if (!allowed) return null;
 
@@ -71,13 +70,12 @@ public sealed class AuthService(IUserRepository users, IMailSender mail, EmailCo
         {
             var reason = purpose switch
             {
-                CodePurpose.Register => "GeziRota hesabını açmak",
-                CodePurpose.ResetPassword => "GeziRota şifreni yenilemek",
-                _ => "GeziRota hesabındaki e-posta adresini onaylamak"
+                CodePurpose.ResetPassword => "BiletRota şifreni yenilemek",
+                _ => "BiletRota hesabını doğrulamak"
             };
-            await mail.SendAsync(email, $"GeziRota doğrulama kodun: {code}",
+            await mail.SendAsync(email, $"BiletRota doğrulama kodun: {code}",
                 $"Merhaba,\n\n{reason} için doğrulama kodun:\n\n{code}\n\nKod {EmailCodes.Lifetime.TotalMinutes:0} dakika geçerlidir. Kimseyle paylaşma.\n" +
-                "Bu isteği sen yapmadıysan bu e-postayı dikkate alma.\n\nGeziRota");
+                "Bu isteği sen yapmadıysan bu e-postayı dikkate alma.\n\nBiletRota");
             return null;
         }
         catch (MailSendException ex)
@@ -87,19 +85,23 @@ public sealed class AuthService(IUserRepository users, IMailSender mail, EmailCo
         }
     }
 
-    public bool CheckRegistration(string fullName, string email, string password, out string error)
+    public bool MustVerify => mail.IsConfigured && CurrentUser?.EmailState == EmailState.Unverified;
+
+    public bool ConfirmEmail(string code, out string error)
     {
-        LastErrorField = AuthField.None;
-        return ValidateProfile(fullName.Trim(), email.Trim(), null, out error) && ValidatePassword(password, out error);
+        if (CurrentUser == null) { error = "Önce giriş yapmalısın."; return false; }
+        return UpdateProfile(CurrentUser.FullName, CurrentUser.Email, out error, code);
     }
 
-    public bool Register(string fullName, string email, string password, out string error, string? code = null)
+    public bool Register(string fullName, string email, string password, out string error)
     {
-        if (!CheckRegistration(fullName, email, password, out error)) return false;
-        var verified = mail.IsConfigured;
-        if (verified && !_codes.Verify(CodePurpose.Register, email, code)) return Fail(AuthField.Code, WrongCode, out error);
+        LastErrorField = AuthField.None;
+        fullName = fullName.Trim();
+        email = email.Trim();
+        if (!ValidateProfile(fullName, email, null, out error)) return false;
+        if (!ValidatePassword(password, out error)) return false;
 
-        users.Add(fullName.Trim(), email.Trim(), PasswordHash.Create(password), verified ? EmailState.Verified : EmailState.Unverified);
+        users.Add(fullName, email, PasswordHash.Create(password));
         return true;
     }
 

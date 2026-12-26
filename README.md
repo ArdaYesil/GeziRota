@@ -1,4 +1,6 @@
-# GeziRota – Bilet & Tatil Planlayıcı (DevExpress WinForms)
+# BiletRota – Bilet & Tatil Planlayıcı (DevExpress WinForms)
+
+> Uygulamanın adı BiletRota'dır. Proje klasörü, kod ad alanı ve veri klasörü ilk adı olan `GeziRota` ile kalmıştır.
 
 Gömülü yapay zekâ ile gezi önerisi veren, önerilen yer için ulaşım biletlerini ve otelleri gösteren,
 satın alma için kullanıcı girişi isteyen masaüstü uygulaması.
@@ -22,12 +24,17 @@ Ya da `GeziRota.slnx` dosyasını Visual Studio'da açıp F5. DevExpress 26.1 bi
 ## E-posta doğrulaması (Gmail)
 
 Yönetim → **E-posta Ayarları** sayfasına (yalnızca admin görür) bir Gmail adresi ve Google'ın verdiği 16 haneli
-**uygulama şifresi** girilirse kayıt, e-posta değişikliği ve "Şifremi unuttum" 6 haneli kodla onaylanır.
+**uygulama şifresi** girilirse hesaplar e-postaya gelen 6 haneli kodla doğrulanır.
 
+- Hesap oluşturulunca kod gönderilir. Hesap hemen kullanılabilir ama **doğrulanmadan bilet ve otel satın alınamaz**:
+  "Hesabınızı doğrulayın" sayfası açılır, kod onaylanınca satın alma kaldığı yerden devam eder
+- Satın alma tamamlanınca **bilet bilgileri** (PNR, güzergâh, saat, koltuk, tutar) doğrulanmış adrese e-postayla gider;
+  e-posta gönderilemezse satın alma etkilenmez
+- E-posta değişikliği ve "Şifremi unuttum" da kodla onaylanır
 - Kod 10 dakika geçerlidir, bir kez kullanılır, 5 yanlış denemede iptal olur; bir adrese saatte en çok 5 kod gider
 - Şifre yenileme kodu yalnızca **doğrulanmış** adrese gönderilir; adresin kayıtlı olup olmadığı söylenmez
-- Bu özellikten önce açılmış üye hesaplarına (örnek kullanıcılar) hiç e-posta gönderilmez
-- Gmail hesabı girilmezse uygulama eskisi gibi çalışır: kayıt kodsuz yapılır, "Şifremi unuttum" kapalı kalır
+- Bu özellikten önce açılmış hesaplar doğrulanmış sayılır; örnek kullanıcıların adreslerine hiç e-posta gönderilmez
+- Gmail hesabı girilmezse uygulama eskisi gibi çalışır: doğrulama istenmez, bilet e-postası gitmez, "Şifremi unuttum" kapalı kalır
 - Adres ve şifre de API anahtarları gibi `settings.json` dosyasında **şifreli** durur, repoda yer almaz
 
 ## Yapay zekâ (Gemini)
@@ -88,8 +95,8 @@ bu yüzden sohbete kişisel bilgi yazılmamalıdır. Uygulama Gemini'ye hesap ya
 | AI Asistan | DevExpress **AIChatControl** + Gemini ile sohbet |
 | Admin Paneli | Yalnızca **admin yetkisi** olanlara görünür: seferleri filtreleme, **fiyat güncelleme**, **sefer iptali** (o seferin biletleri de iptal olur), tüm rezervasyonlar, kullanıcı bilgileri ve arama, **geçici şifre oluşturma** (şifreler özet olarak saklanır, admin de göremez), yetki verme / kaldırma, Excel / PDF |
 | Ödeme | "Satın Al" deyince açılan sayfa (giriş gerekir): adımlar (Koltuk → Ödeme → Onay), **koltuk planı** (otobüs 2+1, uçak 3+3, tren vagon vagon; dolu koltuklar gri, "Benim yerime seç" yan yana yer bulur), sipariş özeti, kart / havale seçimi, yazdıkça dolan kart önizlemesi, kart numarası (Luhn), son kullanma ve CVV kontrolü, numaranın yalnızca ilk 4 ve son 4 hanesi görünür, taksit sayısına göre artan taksit bedeli; onayda rezervasyon kodu. **Demo ödeme:** gerçek ödeme alınmaz, kart bilgisi saklanmaz |
-| Giriş Yap / Kayıt Ol | Misafirin menüsünde görünür; ana pencerede tam ekran sayfa olarak açılır; e-posta koduyla kayıt ve **Şifremi unuttum** |
-| E-posta Ayarları | Kodları gönderen Gmail hesabı ve deneme e-postası (yalnızca admin) |
+| Giriş Yap / Kayıt Ol | Misafirin menüsünde görünür; ana pencerede tam ekran sayfa olarak açılır; e-posta koduyla hesap doğrulama ve **Şifremi unuttum** |
+| E-posta Ayarları | Kodları ve biletleri gönderen Gmail hesabı ve deneme e-postası (yalnızca admin) |
 | Hesabım | Profil kartı, gezi özeti (yaklaşan sefer, rezervasyon, plan, toplam harcama), sıradaki sefer; ad soyad / e-posta güncelleme ve şifre değiştirme aynı sayfada (giriş gerekir) |
 | Seferlerim | Alınan uçak / otobüs / tren biletleri kart olarak: yaklaşan (kaç gün kaldığıyla), geçmiş ve iptal edilenler; yaklaşan seferi iptal etme (giriş gerekir) |
 | Rezervasyonlarım | Satın alınan bilet/oteller, PNR, koltuk, iptal; **Excel / PDF'e aktarma** (giriş gerekir) |
@@ -126,6 +133,7 @@ GeziRota/
   Services/AppServices.cs       Nesnelerin kurulduğu yer (composition root)
   Services/AuthService.cs       Kayıt / giriş / profil, PBKDF2-SHA256 şifre özeti
   Services/EmailCodes.cs        6 haneli tek kullanımlık e-posta kodları
+  Services/BookingMailer.cs     Satın alınan biletlerin e-postası
   Services/MailSender.cs        Gmail ile e-posta gönderimi (SMTP, TLS)
   Services/RecommendationServiceBase.cs  Öneri motorlarının soyut tabanı + yedekli RecommendationEngine
   Services/GeminiRecommendationService.cs   Gemini ile öneri (JSON şemalı çıktı)

@@ -6,7 +6,7 @@ public enum EmailState
     Unverified = 0,
     /// <summary>Adrese gönderilen kodla doğrulandı.</summary>
     Verified = 1,
-    /// <summary>Doğrulama özelliğinden önce açılmış (örnek) hesap: adres uydurma olabilir, hiç e-posta gönderilmez.</summary>
+    /// <summary>Doğrulama özelliğinden önce açılmış (örnek) hesap: doğrulanmış sayılır ama adres uydurma olabileceği için hiç e-posta gönderilmez.</summary>
     NoMail = 2
 }
 

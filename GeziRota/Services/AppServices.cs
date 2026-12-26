@@ -19,6 +19,7 @@ public static class AppServices
     public static IPlanRepository Plans { get; private set; } = null!;
     public static IBusProvider Buses { get; private set; } = null!;
     public static IMailSender Mail { get; private set; } = null!;
+    public static IBookingMailer BookingMail { get; private set; } = null!;
     public static IAuthService Auth { get; private set; } = null!;
     public static IPackageService Packages { get; private set; } = null!;
     public static IAdminService Admin { get; private set; } = null!;
@@ -48,6 +49,7 @@ public static class AppServices
         var users = new UserRepository();
         // Doğrulama kodları: adminin girdiği Gmail hesabından gönderilir
         Mail = new GmailSender(() => (AppSettings.Current.MailAddress, AppSettings.Current.MailPassword));
+        BookingMail = new BookingMailer(Mail, Bookings);
         Auth = new AuthService(users, Mail);
         Packages = new PackageService();
         // Admin işlemleri: yetki kontrolü servis içinde yapılır

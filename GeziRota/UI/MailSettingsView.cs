@@ -17,7 +17,7 @@ public class MailSettingsView : AccountViewBase
     private readonly FormFeedback _testFeedback = new();
     private readonly SimpleButton _test;
 
-    public MailSettingsView() : base("✉ E-posta Ayarları", "Kayıt ve şifre yenileme kodlarını gönderen Gmail hesabı.")
+    public MailSettingsView() : base("✉ E-posta Ayarları", "Doğrulama kodlarını ve bilet bilgilerini gönderen Gmail hesabı.")
     {
         _password.Properties.UseSystemPasswordChar = true;
         _address.Properties.NullValuePrompt = "ornek@gmail.com";
@@ -28,11 +28,11 @@ public class MailSettingsView : AccountViewBase
                       "2. <b>myaccount.google.com/apppasswords</b> sayfasından uygulama şifresi al.<br>" +
                       "3. Gmail adresini ve 16 haneli şifreyi soldaki alanlara yapıştırıp kaydet.<br>" +
                       "4. Aşağıdaki düğmeyle dene. E-posta, yazdığın Gmail adresinin kendisine gider.<br><br>" +
-                      $"<color={Theme.Hex(Theme.Muted)}>Hesap girilmezse kayıt kodsuz yapılır ve \"Şifremi unuttum\" çalışmaz. " +
+                      $"<color={Theme.Hex(Theme.Muted)}>Hesap girilmezse doğrulama istenmez, biletler e-postayla gitmez ve \"Şifremi unuttum\" çalışmaz. " +
                       "Şifre bu bilgisayarda şifreli saklanır.</color>";
 
         _test = Ui.Button("Deneme E-postası Gönder", (_, _) => Test());
-        var account = AccountView.FormCard("🔐 Gönderen Hesap", "Kodlar kullanıcılara bu adresten gider.", _saveFeedback,
+        var account = AccountView.FormCard("🔐 Gönderen Hesap", "Kodlar ve biletler kullanıcılara bu adresten gider.", _saveFeedback,
             Ui.Button("Kaydet", (_, _) => Save(), true), null,
             ("Gmail adresi", _address), ("Uygulama şifresi (16 hane)", _password), ("Durum", _status));
         var help = AccountView.FormCard("📨 Kurulum ve Deneme", "Kaydettikten sonra bir kez dene.", _testFeedback, _test, null, ("Adımlar", _steps));
@@ -70,7 +70,7 @@ public class MailSettingsView : AccountViewBase
 
     private void Remove()
     {
-        if (XtraMessageBox.Show(FindForm(), "Gönderen hesap kaldırılsın mı? Kayıt kodsuz yapılır, \"Şifremi unuttum\" kapanır.",
+        if (XtraMessageBox.Show(FindForm(), "Gönderen hesap kaldırılsın mı? Doğrulama istenmez, biletler e-postayla gitmez, \"Şifremi unuttum\" kapanır.",
                 "E-posta Ayarları", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
         if (!Try(() => AppServices.Admin.SaveMailAccount("", null))) return;
         _address.Text = "";

@@ -62,7 +62,7 @@ public sealed class CollectApiBusProvider(Func<string> apiKey, string endpoint =
 
                 using var req = new HttpRequestMessage(HttpMethod.Get, url);
                 req.Headers.TryAddWithoutValidation("authorization", "apikey " + Key);
-                req.Headers.TryAddWithoutValidation("User-Agent", "GeziRota/1.0 (desktop travel planner)");
+                req.Headers.TryAddWithoutValidation("User-Agent", "BiletRota/1.0 (desktop travel planner)");
                 try
                 {
                     using var resp = await Http.SendAsync(req).ConfigureAwait(false);

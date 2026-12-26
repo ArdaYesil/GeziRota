@@ -33,7 +33,7 @@ public class MainForm : XtraForm
 
     public MainForm()
     {
-        Text = "GeziRota – Bilet & Tatil Planlayıcı";
+        Text = "BiletRota – Bilet & Tatil Planlayıcı";
         WindowState = FormWindowState.Maximized;
         // En küçük boy hiçbir zaman ekrandan büyük olmasın; yoksa sayfanın altı görünmez
         var screen = Screen.PrimaryScreen!.WorkingArea.Size;
@@ -157,7 +157,7 @@ public class MainForm : XtraForm
         var sub = new LabelControl { Text = "Bilet && Tatil Planlayıcı", Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.None, Height = Theme.Px(20) };
         sub.Appearance.ForeColor = Color.FromArgb(150, 196, 202);
         sub.Appearance.Options.UseForeColor = true;
-        var logo = new LabelControl { Text = "✈ GeziRota", Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.None, Height = Theme.Px(36) };
+        var logo = new LabelControl { Text = "✈ BiletRota", Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.None, Height = Theme.Px(36) };
         logo.Appearance.Font = Theme.Font(18f, FontStyle.Bold);
         logo.Appearance.ForeColor = Color.White;
         logo.Appearance.Options.UseFont = logo.Appearance.Options.UseForeColor = true;
@@ -238,6 +238,17 @@ public class MainForm : XtraForm
     /// </summary>
     public void ShowLogin(string? reason, Action? then, bool register = false, string? afterKey = null)
     {
+        OpenLoginView(then, afterKey).Prepare(reason, register);
+    }
+
+    /// <summary>
+    /// Doğrulanmamış hesapla satın almaya çalışınca açılır: "Hesabınızı doğrulayın" uyarısı ve kod alanı.
+    /// Kod onaylanınca yarım kalan satın alma (<paramref name="then"/>) devam eder.
+    /// </summary>
+    public void ShowVerify(Action then) => OpenLoginView(then, null).PrepareVerify();
+
+    private LoginView OpenLoginView(Action? then, string? afterKey)
+    {
         if (_currentKey != LoginKey) _returnKey = _currentKey ?? "discover";
         _afterLogin = then;
         _afterLoginKey = afterKey;
@@ -256,7 +267,7 @@ public class MainForm : XtraForm
                 return v;
             };
         Show(LoginKey);
-        ((LoginView)_views[LoginKey]).Prepare(reason, register);
+        return (LoginView)_views[LoginKey];
     }
 
     private void Show(string key)

@@ -28,6 +28,8 @@ public class CheckoutView : XtraUserControl
                 () => Buy(owner, items)))
             return;
         var main = owner as MainForm ?? (owner as Control)?.FindForm() as MainForm ?? Application.OpenForms.OfType<MainForm>().FirstOrDefault();
+        // Hesap doğrulanmadan satın alınamaz; kod onaylanınca kaldığı yerden devam eder
+        if (AppServices.Auth.MustVerify) { main?.ShowVerify(() => Buy(owner, items)); return; }
         main?.ShowCheckout(items.ToList());
     }
 
@@ -443,6 +445,11 @@ public class CheckoutView : XtraUserControl
     private async Task PayAsync()
     {
         _feedback.Clear();
+        if (AppServices.Auth.MustVerify)
+        {
+            _feedback.Error("Hesabınızı doğrulayın", "Satın alma için Hesabım sayfasından e-posta adresini doğrula.");
+            return;
+        }
         CompleteExpiry();   // Enter ile gelindiyse alandan çıkılmamış olabilir
         var plan = Plan;
         PaymentResult? payment = null;
@@ -470,12 +477,40 @@ public class CheckoutView : XtraUserControl
             var code = AppServices.Bookings.Create(AppServices.Auth.CurrentUser!.Id, _items, plan.Fee);
             ShowDone(code, plan, payment?.MaskedCard, payment?.Reference);
             Purchased?.Invoke(this, EventArgs.Empty);
+            SendTicketMail(code);
         }
         catch (InvalidOperationException ex)
         {
             _feedback.Error("Satın alma tamamlanamadı", ex.Message);
             _pay.Enabled = _installments.Enabled = true;
             UpdatePayText();
+        }
+    }
+
+    private string _doneHtml = "";
+    private const string MailLine = "<!--e-posta-->";
+
+    /// <summary>Bilet bilgilerini e-postayla gönderir. Gönderilemezse satın alma etkilenmez, yalnızca bilgi verilir.</summary>
+    private async void SendTicketMail(string code)
+    {
+        var user = AppServices.Auth.CurrentUser!;
+        if (!AppServices.BookingMail.CanSend(user)) return;
+        var page = _doneHtml;
+        void Show(string text)
+        {
+            // Bu arada yeni bir satın alma yapıldıysa onun onay sayfasına dokunma
+            if (!IsDisposed && ReferenceEquals(page, _doneHtml))
+                _done.HtmlTemplate.Template = page.Replace(MailLine, $"<div class='mail'>{H(text)}</div>");
+        }
+        Show($"✉ Bilet bilgileri {user.Email} adresine gönderiliyor…");
+        try
+        {
+            await AppServices.BookingMail.SendAsync(user, code);
+            Show($"✉ Bilet bilgileri {user.Email} adresine gönderildi. Görünmüyorsa spam klasörüne bak.");
+        }
+        catch (MailSendException ex)
+        {
+            Show($"✉ Bilet bilgileri e-postayla gönderilemedi. {ex.Message} Biletin Rezervasyonlarım sayfasında duruyor.");
         }
     }
 
@@ -488,6 +523,7 @@ public class CheckoutView : XtraUserControl
         var sb = new StringBuilder("<div class='box'><div class='check'>✔</div>")
             .Append("<div class='title'>Satın alma tamamlandı!</div>")
             .Append("<div class='sub'>Biletlerin ve rezervasyonların hesabına kaydedildi.</div>")
+            .Append(MailLine)
             .Append($"<div class='code'><div class='cap'>REZERVASYON KODUN</div><div class='val'>{H(code)}</div></div>")
             .Append("<div class='rows'>")
             .Append($"<div class='r'><div>Ödenen tutar</div><div><b>{Money(plan.Total)}</b></div></div>")
@@ -496,7 +532,7 @@ public class CheckoutView : XtraUserControl
         foreach (var i in _items) sb.Append($"<div class='r'><div>{H(i.Title)}{(i.Seats.Count > 0 ? $" · Koltuk {string.Join(", ", i.Seats)}" : "")}</div><div>{i.Total:#,##0} ₺</div></div>");
         if (plan.Fee > 0) sb.Append($"<div class='r'><div>Taksit bedeli (%{plan.RatePercent:0.#})</div><div>+{Money(plan.Fee)}</div></div>");
         sb.Append("</div><div class='sub'>Bu bir demo ödemedir; karttan para çekilmedi.</div></div>");
-        _done.HtmlTemplate.Template = sb.ToString();
+        _done.HtmlTemplate.Template = _doneHtml = sb.ToString();
         ShowPage(_donePage);
         // Kart bilgisi ekranda da kalmasın
         ClearCard();
@@ -560,6 +596,7 @@ public class CheckoutView : XtraUserControl
                  font-size: 28pt; display: flex; align-items: center; justify-content: center; }
         .title { margin-top: 14px; font-size: 20pt; font-weight: bold; color: {{Theme.Hex(Theme.Text)}}; }
         .sub { margin-top: 6px; color: {{Theme.Hex(Theme.Muted)}}; }
+        .mail { margin-top: 6px; color: {{Theme.Hex(Theme.Primary)}}; }
         .code { margin-top: 16px; padding: 10px 28px; border-radius: 10px; background-color: {{Theme.Hex(Theme.PrimaryLight)}};
                 display: flex; flex-direction: column; align-items: center; }
         .code .cap { font-size: 8.5pt; font-weight: bold; color: {{Theme.Hex(Theme.Primary)}}; }

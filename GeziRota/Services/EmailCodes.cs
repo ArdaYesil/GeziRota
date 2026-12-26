@@ -26,8 +26,9 @@ public sealed class EmailCodes(TimeProvider? clock = null)
 
     private static string Key(string email) => email.Trim().ToLowerInvariant();
 
-    /// <summary>Az önce gönderilmiş, hâlâ geçerli bir kod var mı?</summary>
-    public bool SentJustNow(CodePurpose purpose, string email) => WaitSeconds(purpose, email) > 0;
+    /// <summary>Kullanıcının elinde, en az 2 dakika daha geçerli bir kod var mı?</summary>
+    public bool IsPending(CodePurpose purpose, string email) =>
+        _codes.TryGetValue((purpose, Key(email)), out var e) && _clock.GetUtcNow() - e.SentAt < Lifetime - TimeSpan.FromMinutes(2);
 
     private int WaitSeconds(CodePurpose purpose, string email) =>
         _codes.TryGetValue((purpose, Key(email)), out var e)

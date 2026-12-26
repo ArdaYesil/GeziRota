@@ -101,9 +101,10 @@ public static class Database
         // Admin yetkisi (yalnızca veritabanından ya da admin panelinden verilir) ve seferin durumu (Aktif / İptal)
         AddColumnIfMissing(con, "Users", "IsAdmin", "INTEGER NOT NULL DEFAULT 0");
         AddColumnIfMissing(con, "Trips", "Status", "TEXT NOT NULL DEFAULT 'Aktif'");
-        // E-posta doğrulaması. Bu özellikten önce açılan üye hesaplarının adresleri uydurma olabilir: onlara e-posta gönderilmez (2)
+        // E-posta doğrulaması. Bu özellikten önce açılan hesaplar doğrulanmış sayılır: admin 1, üyeler 2
+        // (üyelerin adresleri uydurma olabilir, onlara e-posta gönderilmez)
         if (AddColumnIfMissing(con, "Users", "EmailState", "INTEGER NOT NULL DEFAULT 0"))
-            Exec(con, "UPDATE Users SET EmailState = 2 WHERE IsAdmin = 0");
+            Exec(con, "UPDATE Users SET EmailState = CASE WHEN IsAdmin = 1 THEN 1 ELSE 2 END");
         // Otelin kaynağı (Örnek / OpenStreetMap) ve konumu
         AddColumnIfMissing(con, "Hotels", "Source", "TEXT NOT NULL DEFAULT 'Örnek'");
         AddColumnIfMissing(con, "Hotels", "Lat", "REAL NULL");
