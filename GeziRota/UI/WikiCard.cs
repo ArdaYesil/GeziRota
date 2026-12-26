@@ -25,7 +25,7 @@ public sealed class WikiCard : PanelControl
         _photo.Properties.ShowMenu = false;
         _photo.Properties.ReadOnly = true;
         _photo.Properties.BorderStyle = BorderStyles.NoBorder;
-        _title.Appearance.Font = new Font(Theme.FontName, 13f, FontStyle.Bold);
+        _title.Appearance.Font = Theme.Font(13f, FontStyle.Bold);
         _title.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
         _title.Appearance.Options.UseFont = _title.Appearance.Options.UseTextOptions = true;
         _title.Padding = Theme.Px(0, 8, 0, 6);

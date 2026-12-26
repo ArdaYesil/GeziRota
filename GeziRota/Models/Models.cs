@@ -234,6 +234,9 @@ public class CartItem
             : throw new ArgumentOutOfRangeException(nameof(People), $"Kişi sayısı {TripRequest.MinPeople}-{TripRequest.MaxPeople} arasında olmalı.");
     }
 
+    /// <summary>Kullanıcının seçtiği koltuklar (yalnızca bilet). Boşsa koltuğu uygulama verir.</summary>
+    public List<string> Seats { get; set; } = [];
+
     public decimal Total => Trip != null
         ? Trip.Price * People
         : (Hotel!.PricePerNight * Math.Max(1, (CheckOut - CheckIn).Days) * RoomCount);

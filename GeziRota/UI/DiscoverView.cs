@@ -121,8 +121,8 @@ public class DiscoverView : XtraUserControl
         AddItem(form, "", _domestic).TextVisible = false;
         var noteItem = AddItem(form, "Aklındaki tatili anlat (isteğe bağlı)", _note);
         noteItem.SizeConstraintsType = SizeConstraintsType.Custom;
-        noteItem.MinSize = new Size(100, 90);
-        noteItem.MaxSize = new Size(0, 90);
+        noteItem.MinSize = Theme.Scaled(100, 90);
+        noteItem.MaxSize = Theme.Scaled(0, 90);
         AddButton(form, _btnAi);
         AddButton(form, _btnRandom);
         _progressItem = AddItem(form, "", _progress);
@@ -136,7 +136,7 @@ public class DiscoverView : XtraUserControl
         left.Controls.Add(Ui.Header("✨  Nereye gitsem?", "Tercihlerini seç, sana uygun yerleri bulalım."));
 
         // ---- Sağ: öneri kartları + ayrıntı sekmeleri
-        _recCards.HtmlTemplate.Styles = CardCss;
+        _recCards.HtmlTemplate.Styles = Theme.Css(CardCss);
         _recCards.ElementMouseClick += (_, e) =>
         {
             for (var el = e.Element; el != null; el = el.ParentElement)
@@ -149,7 +149,7 @@ public class DiscoverView : XtraUserControl
         _recCards.Cursor = Cursors.Hand;
         RenderCards();
 
-        _packageHtml.HtmlTemplate.Styles = PackageCss;
+        _packageHtml.HtmlTemplate.Styles = Theme.Css(PackageCss);
         _packageHtml.HtmlTemplate.Template =
             "<div class='pkg'><div class='empty'>Soldan tercihlerini seçip <b>Yapay Zekâ ile Öner</b> ya da " +
             "<b>Rastgele Bir Yer Öner</b>'e bas. Önerilen yerin bileti, oteli ve toplam fiyatı burada görünür.</div></div>";
@@ -163,7 +163,7 @@ public class DiscoverView : XtraUserControl
         _planMemo.Properties.ScrollBars = ScrollBars.Vertical;
         _planMemo.Properties.BorderStyle = BorderStyles.NoBorder;
         _planMemo.Properties.AppearanceReadOnly.BackColor = Theme.Surface;
-        _planMemo.Font = new Font(Theme.FontName, 10.5f);
+        _planMemo.Font = Theme.Font(10.5f);
         _planMemo.Padding = new Padding(12);
         _tabPlan.Controls.Add(_planMemo);
 
@@ -216,7 +216,7 @@ public class DiscoverView : XtraUserControl
         // Tanıtım yalnızca sekme açıkken indirilir
         _tabs.SelectedPageChanged += (_, _) => ShowWiki();
 
-        _weatherHtml.HtmlTemplate.Styles = WeatherCss;
+        _weatherHtml.HtmlTemplate.Styles = Theme.Css(WeatherCss);
         _weatherHtml.HtmlTemplate.Template = WeatherMessage("Önce bir öneri al; gideceğin günlerin hava durumu burada görünür.");
         _weatherHtml.ElementMouseClick += (_, e) =>
         {
@@ -282,8 +282,8 @@ public class DiscoverView : XtraUserControl
         var item = lc.Root.AddItem("", b);
         item.TextVisible = false;
         item.SizeConstraintsType = SizeConstraintsType.Custom;
-        item.MinSize = new Size(100, 44);
-        item.MaxSize = new Size(0, 44);
+        item.MinSize = Theme.Scaled(100, 44);
+        item.MaxSize = Theme.Scaled(0, 44);
     }
 
     private static SimpleButton SizeBtn(SimpleButton b, int width)

@@ -43,10 +43,10 @@ public class SettingsForm : XtraForm
         lc.Root.GroupBordersVisible = false;
         AddInfo(lc, aiInfo);
         lc.Root.AddItem("Gemini API anahtarı", _key).TextLocation = DevExpress.Utils.Locations.Top;
-        lc.Root.AddItem(new EmptySpaceItem { SizeConstraintsType = SizeConstraintsType.Custom, MinSize = new Size(10, 14), MaxSize = new Size(0, 14) });
+        lc.Root.AddItem(new EmptySpaceItem { SizeConstraintsType = SizeConstraintsType.Custom, MinSize = Theme.Scaled(10, 14), MaxSize = Theme.Scaled(0, 14) });
         AddInfo(lc, flightInfo);
         lc.Root.AddItem("Ignav API anahtarı", _flightKey).TextLocation = DevExpress.Utils.Locations.Top;
-        lc.Root.AddItem(new EmptySpaceItem { SizeConstraintsType = SizeConstraintsType.Custom, MinSize = new Size(10, 14), MaxSize = new Size(0, 14) });
+        lc.Root.AddItem(new EmptySpaceItem { SizeConstraintsType = SizeConstraintsType.Custom, MinSize = Theme.Scaled(10, 14), MaxSize = Theme.Scaled(0, 14) });
         AddInfo(lc, busInfo);
         lc.Root.AddItem("CollectAPI anahtarı", _busKey).TextLocation = DevExpress.Utils.Locations.Top;
         AddInfo(lc, note);
@@ -55,8 +55,8 @@ public class SettingsForm : XtraForm
         var si = lc.Root.AddItem("", save);
         si.TextVisible = false;
         si.SizeConstraintsType = SizeConstraintsType.Custom;
-        si.MinSize = new Size(100, 40);
-        si.MaxSize = new Size(0, 40);
+        si.MinSize = Theme.Scaled(100, 40);
+        si.MaxSize = Theme.Scaled(0, 40);
         lc.Root.AddItem(new EmptySpaceItem());
         Controls.Add(lc);
     }

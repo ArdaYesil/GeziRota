@@ -76,7 +76,7 @@ bu yüzden sohbete kişisel bilgi yazılmamalıdır. Uygulama Gemini'ye hesap ya
 | Otel Ara | Şehir ve tarihe göre otel arama, rezervasyon |
 | AI Asistan | DevExpress **AIChatControl** + Gemini ile sohbet |
 | Admin Paneli | Yalnızca **admin yetkisi** olanlara görünür: seferleri filtreleme, **fiyat güncelleme**, **sefer iptali** (o seferin biletleri de iptal olur), tüm rezervasyonlar, kullanıcı bilgileri ve arama, **geçici şifre oluşturma** (şifreler özet olarak saklanır, admin de göremez), yetki verme / kaldırma, Excel / PDF |
-| Ödeme | "Satın Al" deyince açılan sayfa (giriş gerekir): adımlar (Sepet → Ödeme → Onay), sipariş özeti, kart / havale seçimi, yazdıkça dolan kart önizlemesi, kart numarası (Luhn), son kullanma ve CVV kontrolü, numaranın yalnızca ilk 4 ve son 4 hanesi görünür, taksit sayısına göre artan taksit bedeli; onayda rezervasyon kodu. **Demo ödeme:** gerçek ödeme alınmaz, kart bilgisi saklanmaz |
+| Ödeme | "Satın Al" deyince açılan sayfa (giriş gerekir): adımlar (Koltuk → Ödeme → Onay), **koltuk planı** (otobüs 2+1, uçak 3+3, tren vagon vagon; dolu koltuklar gri, "Benim yerime seç" yan yana yer bulur), sipariş özeti, kart / havale seçimi, yazdıkça dolan kart önizlemesi, kart numarası (Luhn), son kullanma ve CVV kontrolü, numaranın yalnızca ilk 4 ve son 4 hanesi görünür, taksit sayısına göre artan taksit bedeli; onayda rezervasyon kodu. **Demo ödeme:** gerçek ödeme alınmaz, kart bilgisi saklanmaz |
 | Giriş Yap / Kayıt Ol | Misafirin menüsünde görünür; ana pencerede tam ekran sayfa olarak açılır |
 | Hesabım | Profil kartı, gezi özeti (yaklaşan sefer, rezervasyon, plan, toplam harcama), sıradaki sefer; ad soyad / e-posta güncelleme ve şifre değiştirme aynı sayfada (giriş gerekir) |
 | Seferlerim | Alınan uçak / otobüs / tren biletleri kart olarak: yaklaşan (kaç gün kaldığıyla), geçmiş ve iptal edilenler; yaklaşan seferi iptal etme (giriş gerekir) |
@@ -87,6 +87,7 @@ bu yüzden sohbete kişisel bilgi yazılmamalıdır. Uygulama Gemini'ye hesap ya
 
 - Solda koyu turkuaz menü (DevExpress AccordionControl), sağda açık renkli içerik alanı
 - Renkler tek yerde, `UI/Theme.cs` içinde: ana renk deniz turkuazı, satın al / rezerve et düğmeleri mercan rengi
+- Ekrana göre otomatik ölçek: yazılar, düğmeler ve boşluklar farklı laptop ekranlarında aynı oranda büyüyüp küçülür
 - Keşfet ekranındaki öneriler tıklanabilir kartlar; paket önerisi ulaşım ve konaklama kutularıyla gösterilir (DevExpress HtmlContentControl, HTML + CSS)
 - **Admin yetkisi:** Koda hiçbir admin hesabı yazılmaz. İlk admin, veritabanında `UPDATE Users SET IsAdmin = 1 WHERE Email = '...'` ile atanır; sonrakiler Admin Paneli > Kullanıcılar sekmesinden verilir. Yetki yalnızca menüde gizlenmez, her admin işlemi `AdminService` içinde de kontrol edilir.
 - Misafir menüde yalnızca **Giriş Yap / Kayıt Ol** görür; giriş yapınca **Hesabım, Seferlerim, Rezervasyonlarım, Gezi Planlarım ve Ayarlar** açılır, çıkış yapılınca gizlenir
@@ -102,6 +103,7 @@ Satın alma ve plan kaydetme **giriş yapmadan yapılamaz**; giriş yoksa ana pe
 GeziRota/
   Program.cs                    Başlangıç: tema, servisler, AI kaydı
   Models/Models.cs              City, Trip, Hotel, Booking, TravelPlan, TripRequest (doğrulamalı) ...
+  Models/SeatMap.cs             Koltuk düzeni, dolu koltuklar ve yan yana yer önerisi
   Data/Database.cs              SQLite şeması + ilk veriler
   Data/SeedData.cs              34 şehir (22 yurt içi, 12 yurt dışı) ve örnek otel üretimi
   Data/osm.json                 Gerçek otel ve gezilecek yerler (OpenStreetMap)
@@ -133,7 +135,8 @@ GeziRota/
   UI/SearchViews.cs             Bilet Ara ve Otel Ara
   UI/AssistantView.cs           AI Asistan sohbeti
   UI/LoginView.cs               Giriş / kayıt sayfası
-  UI/CheckoutView.cs            Ödeme sayfası (sepet, ödeme, onay)
+  UI/CheckoutView.cs            Satın alma sayfası (koltuk, ödeme, onay)
+  UI/SeatPickerView.cs, SeatPlanControl.cs   Koltuk seçimi ve koltuk planı çizimi
   UI/AccountViews.cs            AccountViewBase, Rezervasyonlarım, Gezi Planlarım
   UI/AccountView.cs, MyTripsView.cs     Hesabım, Seferlerim
   UI/AdminView.cs               Admin Paneli

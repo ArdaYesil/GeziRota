@@ -65,7 +65,7 @@ public class TicketSearchView : XtraUserControl
         foreach (var (type, label) in Modes)
         {
             var b = new SimpleButton { Text = label, Size = new Size(Theme.Px(150), Theme.Px(46)), Margin = Theme.Px(0, 0, 10, 0), Cursor = Cursors.Hand };
-            b.Appearance.Font = new Font(Theme.FontName, 11.5f, FontStyle.Bold);
+            b.Appearance.Font = Theme.Font(11.5f, FontStyle.Bold);
             b.Appearance.Options.UseFont = true;
             b.Click += (_, _) => SetMode(type);
             _modeButtons[type] = b;
@@ -87,7 +87,7 @@ public class TicketSearchView : XtraUserControl
         _view.GroupFormat = "{1}";                                         // grup satırında yalnızca başlık
         _view.OptionsView.ShowGroupedColumns = false;
         _view.GroupRowHeight = Theme.Px(40);
-        _view.Appearance.GroupRow.Font = new Font(Theme.FontName, 11f, FontStyle.Bold);
+        _view.Appearance.GroupRow.Font = Theme.Font(11f, FontStyle.Bold);
         _view.Appearance.GroupRow.ForeColor = Theme.PrimaryDark;
         _view.Appearance.GroupRow.BackColor = Theme.PrimaryLight;
         _view.Appearance.GroupRow.Options.UseFont = _view.Appearance.GroupRow.Options.UseForeColor = _view.Appearance.GroupRow.Options.UseBackColor = true;

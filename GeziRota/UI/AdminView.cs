@@ -41,10 +41,10 @@ public class AdminView : AccountViewBase
     {
         _stats.Height = Theme.Px(112);
         _stats.BackColor = Theme.Background;
-        _stats.HtmlTemplate.Styles = Css;
+        _stats.HtmlTemplate.Styles = Theme.Css(Css);
 
         _denied.Text = "🔒 Bu sayfa için admin yetkisi gerekir.";
-        _denied.Appearance.Font = new Font(Theme.FontName, 12f, FontStyle.Bold);
+        _denied.Appearance.Font = Theme.Font(12f, FontStyle.Bold);
         _denied.Appearance.Options.UseFont = true;
         _denied.Visible = false;
 
@@ -161,8 +161,8 @@ public class AdminView : AccountViewBase
         var item = lc.Root.AddItem("", _resetButton);
         item.TextVisible = false;
         item.SizeConstraintsType = SizeConstraintsType.Custom;
-        item.MinSize = new Size(100, 40);
-        item.MaxSize = new Size(0, 40);
+        item.MinSize = Theme.Scaled(100, 40);
+        item.MaxSize = Theme.Scaled(0, 40);
         lc.Root.AddItem(new EmptySpaceItem());
 
         var card = Ui.Card(lc, Theme.Px(12, 0, 0, 0));

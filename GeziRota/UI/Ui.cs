@@ -59,9 +59,9 @@ public static class Ui
         {
             if (view.RowCount > 0) return;
             var text = getText();
-            using var font = new Font(Theme.FontName, 11f);
+            using var font = Theme.Font(11f);
             using var brush = new SolidBrush(Theme.Muted);
-            var r = new Rectangle(e.Bounds.X + 20, e.Bounds.Y + 40, e.Bounds.Width - 40, 80);
+            var r = new Rectangle(e.Bounds.X + Theme.Px(16), e.Bounds.Y + Theme.Px(32), e.Bounds.Width - Theme.Px(32), Theme.Px(64));
             e.Graphics.DrawString(text, font, brush, r, new StringFormat { Alignment = StringAlignment.Center });
             e.Handled = true;
         };
@@ -308,7 +308,7 @@ public static class Ui
             panel.Controls.Add(sub);
         }
         var title = new LabelControl { Text = text, Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.None, Height = Theme.Px(34) };
-        title.Appearance.Font = new Font(Theme.FontName, 17f, FontStyle.Bold);
+        title.Appearance.Font = Theme.Font(17f, FontStyle.Bold);
         title.Appearance.ForeColor = Theme.Text;
         title.Appearance.Options.UseFont = title.Appearance.Options.UseForeColor = true;
         panel.Controls.Add(title);

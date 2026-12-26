@@ -99,6 +99,8 @@ public interface IBookingRepository
     /// <summary>Sepetteki her kalem için rezervasyon açar; paket kodunu ya da PNR'ı döndürür.</summary>
     /// <remarks>Taksit bedeli varsa kalemlere tutarlarıyla orantılı eklenir; kaydedilen tutar ödenen tutardır.</remarks>
     string Create(int userId, IEnumerable<CartItem> items, decimal installmentFee = 0);
+    /// <summary>Seferin dolu koltukları (iptal edilen biletlerin koltukları boşa çıkar).</summary>
+    List<string> TakenSeats(int tripId);
     List<Booking> GetByUser(int userId);
     void Cancel(int userId, int bookingId);
     List<Booking> GetAll();

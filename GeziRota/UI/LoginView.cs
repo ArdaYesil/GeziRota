@@ -103,7 +103,7 @@ public class LoginView : XtraUserControl
     private static LabelControl TextLabel(string text, float size, Color color, int height, FontStyle style = FontStyle.Regular)
     {
         var l = new LabelControl { Text = text, Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.None, Height = Theme.Px(height) };
-        l.Appearance.Font = new Font(Theme.FontName, size, style);
+        l.Appearance.Font = Theme.Font(size, style);
         l.Appearance.ForeColor = color;
         l.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
         l.Appearance.Options.UseFont = l.Appearance.Options.UseForeColor = true;
@@ -218,8 +218,8 @@ public class LoginView : XtraUserControl
         var bi = lc.Root.AddItem("", button);
         bi.TextVisible = false;
         bi.SizeConstraintsType = SizeConstraintsType.Custom;
-        bi.MinSize = new Size(100, 42);
-        bi.MaxSize = new Size(0, 42);
+        bi.MinSize = Theme.Scaled(100, 42);
+        bi.MaxSize = Theme.Scaled(0, 42);
         lc.Root.AddItem(new EmptySpaceItem());
         return lc;
     }

@@ -9,7 +9,7 @@ namespace GeziRota.UI;
 
 /// <summary>
 /// Ödeme sayfası (ana pencerenin içinde). Solda sipariş özeti, sağda kart bilgileri.
-/// Adımlar: 1 Sepet → 2 Ödeme → 3 Onay. Ödeme demo'dur: kart doğrulanır ama gerçek ödeme alınmaz,
+/// Adımlar: 1 Koltuk (bilet yoksa Sepet) → 2 Ödeme → 3 Onay. Ödeme demo'dur: kart doğrulanır ama gerçek ödeme alınmaz,
 /// kart bilgisi hiçbir yere kaydedilmez.
 /// </summary>
 public class CheckoutView : XtraUserControl
@@ -64,6 +64,9 @@ public class CheckoutView : XtraUserControl
     private readonly LayoutControl _cardForm = new() { Dock = DockStyle.Fill };
     private readonly PanelControl _formPage = new() { Dock = DockStyle.Fill, BorderStyle = BorderStyles.NoBorder };
     private readonly PanelControl _donePage = new() { Dock = DockStyle.Fill, BorderStyle = BorderStyles.NoBorder };
+    private readonly SeatPickerView _seatPage = new() { Dock = DockStyle.Fill };
+    private readonly SimpleButton _formBack;
+    private bool HasTrip => _items.Any(i => i.Trip != null);
 
     /// <summary>"Geri dön" ve onaydaki düğmeler için (MainForm bağlar).</summary>
     public event Action<string>? NavigateRequested;
@@ -75,14 +78,14 @@ public class CheckoutView : XtraUserControl
 
         _steps.Height = Theme.Px(58);
         _steps.BackColor = Theme.Background;
-        _steps.HtmlTemplate.Styles = StepsCss;
+        _steps.HtmlTemplate.Styles = Theme.Css(StepsCss);
         foreach (var h in new[] { _summary, _cardPreview, _transferInfo, _done }) h.BackColor = Theme.Surface;
-        _summary.HtmlTemplate.Styles = SummaryCss;
-        _cardPreview.HtmlTemplate.Styles = CardCss;
+        _summary.HtmlTemplate.Styles = Theme.Css(SummaryCss);
+        _cardPreview.HtmlTemplate.Styles = Theme.Css(CardCss);
         _cardPreview.Height = Theme.Px(152);
-        _transferInfo.HtmlTemplate.Styles = SummaryCss;
+        _transferInfo.HtmlTemplate.Styles = Theme.Css(SummaryCss);
         _transferInfo.Height = Theme.Px(210);
-        _done.HtmlTemplate.Styles = DoneCss;
+        _done.HtmlTemplate.Styles = Theme.Css(DoneCss);
         _done.BackColor = Theme.Background;
 
         // ---- Kart alanları
@@ -115,7 +118,7 @@ public class CheckoutView : XtraUserControl
         _accept.CheckedChanged += (_, _) => { if (_accept.Checked) _feedback.Clear(); };
 
         _pay = Ui.AccentButton("🔒  Öde", async (_, _) => await PayAsync());
-        _pay.Appearance.Font = new Font(Theme.FontName, 11.5f, FontStyle.Bold);
+        _pay.Appearance.Font = Theme.Font(11.5f, FontStyle.Bold);
         _pay.Appearance.Options.UseFont = true;
 
         _cardForm.Root.GroupBordersVisible = false;
@@ -133,7 +136,7 @@ public class CheckoutView : XtraUserControl
         {
             var h = (int)Math.Round(item.MinSize.Height * 96f / Theme.Dpi);   // atanan değer yeniden ölçeklenir
             item.SizeConstraintsType = SizeConstraintsType.Custom;
-            item.MinSize = item.MaxSize = new Size(width, h);
+            item.MinSize = item.MaxSize = new Size(Theme.Scaled(width, 0).Width, h);
         }
         var instItem = new LayoutControlItem(_cardForm, _installments) { Text = "Taksit", TextLocation = DevExpress.Utils.Locations.Top };
         instItem.Move(cvvItem, DevExpress.XtraLayout.Utils.InsertType.Right);
@@ -142,8 +145,8 @@ public class CheckoutView : XtraUserControl
         var payItem = _cardForm.Root.AddItem("", _pay);
         payItem.TextVisible = false;
         payItem.SizeConstraintsType = SizeConstraintsType.Custom;
-        payItem.MinSize = new Size(100, 48);
-        payItem.MaxSize = new Size(0, 48);
+        payItem.MinSize = Theme.Scaled(100, 48);
+        payItem.MaxSize = Theme.Scaled(0, 48);
         var note = new LabelControl { Text = "🔒 Kart bilgilerin kaydedilmez. Bu bir demo ödemedir, karttan para çekilmez.", AutoSizeMode = LabelAutoSizeMode.None, Height = Theme.Px(52), Dock = DockStyle.Bottom, Padding = Theme.Px(12, 6, 12, 6) };
         note.Appearance.ForeColor = Theme.Muted;
         note.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
@@ -170,11 +173,11 @@ public class CheckoutView : XtraUserControl
 
         var sumBody = new PanelControl { Dock = DockStyle.Fill, BorderStyle = BorderStyles.NoBorder, Padding = Theme.Px(10, 0, 10, 10) };
         Theme.Back(sumBody, Theme.Surface);
-        var back = Ui.Button("← Alışverişe geri dön", (_, _) => NavigateRequested?.Invoke("back"));
-        back.Dock = DockStyle.Bottom;
+        _formBack = Ui.Button("← Alışverişe geri dön", (_, _) => { if (HasTrip) ShowSeats(); else NavigateRequested?.Invoke("back"); });
+        _formBack.Dock = DockStyle.Bottom;
         sumBody.Controls.Add(_summary);
         sumBody.Controls.Add(note);
-        sumBody.Controls.Add(back);
+        sumBody.Controls.Add(_formBack);
         sumBody.Controls.Add(Title("Sipariş özeti"));
         var sumCard = Ui.Card(sumBody, Theme.Px(24, 0, 12, 20));
 
@@ -197,16 +200,19 @@ public class CheckoutView : XtraUserControl
         // İkisi de dolu alanı kaplar; önce eklenen (ödeme formu) öndedir
         Controls.Add(_formPage);
         Controls.Add(_donePage);
+        Controls.Add(_seatPage);
+        _seatPage.BackRequested += (_, _) => NavigateRequested?.Invoke("back");
+        _seatPage.Completed += (_, _) => ShowPayment();
         _formPage.BringToFront();
         Controls.Add(_steps);
-        Controls.Add(Ui.Header("🛒 Ödeme", "Siparişini kontrol et, ödeme bilgilerini gir ve satın almayı tamamla."));
+        Controls.Add(Ui.Header("🛒 Satın Al", "Koltuğunu seç, siparişini kontrol et ve ödemeyi tamamla."));
         SetMethod(true);
     }
 
-    /// <summary>Ödeme formu ile onay sayfasından yalnızca biri görünür.</summary>
+    /// <summary>Koltuk seçimi, ödeme formu ve onay sayfasından yalnızca biri görünür.</summary>
     private void ShowPage(Control page)
     {
-        foreach (var p in new Control[] { _formPage, _donePage }) p.Visible = p == page;
+        foreach (var p in new Control[] { _seatPage, _formPage, _donePage }) p.Visible = p == page;
         page.BringToFront();
     }
 
@@ -215,7 +221,7 @@ public class CheckoutView : XtraUserControl
     private static Control Title(string text)
     {
         var l = new LabelControl { Text = text, Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.None, Height = Theme.Px(38), Padding = Theme.Px(12, 8, 0, 0) };
-        l.Appearance.Font = new Font(Theme.FontName, 13f, FontStyle.Bold);
+        l.Appearance.Font = Theme.Font(13f, FontStyle.Bold);
         l.Appearance.ForeColor = Theme.Text;
         l.Appearance.BackColor = Theme.Surface;
         l.Appearance.Options.UseFont = l.Appearance.Options.UseForeColor = l.Appearance.Options.UseBackColor = true;
@@ -334,7 +340,6 @@ public class CheckoutView : XtraUserControl
     public void Start(List<CartItem> items)
     {
         _items = items;
-        ShowPage(_formPage);
         _holder.Text = AppServices.Auth.CurrentUser?.FullName.ToUpperInvariant() ?? "";
         ClearCard();
         _accept.Checked = false;
@@ -347,9 +352,26 @@ public class CheckoutView : XtraUserControl
         _installments.Properties.Items.AddRange(_plans);
         _installments.SelectedIndex = 0;
 
-        RenderSteps(2);
         RenderTransfer();
         SetMethod(true);
+        _formBack.Text = HasTrip ? "← Koltuk seçimine dön" : "← Alışverişe geri dön";
+        _seatPage.Start(_items.Where(i => i.Trip != null).ToList());
+        if (HasTrip) ShowSeats(); else ShowPayment();
+    }
+
+    private void ShowSeats()
+    {
+        _feedback.Clear();
+        RenderSteps(1);
+        _seatPage.Reload();
+        ShowPage(_seatPage);
+    }
+
+    private void ShowPayment()
+    {
+        RenderSteps(2);
+        RenderSummary();
+        ShowPage(_formPage);
         BeginInvoke(() => _number.Focus());
     }
 
@@ -361,7 +383,7 @@ public class CheckoutView : XtraUserControl
             $"<div class='step {(n < current ? "done" : n == current ? "now" : "")}'>" +
             $"<div class='dot'>{(n < current ? "✔" : n.ToString())}</div><div class='lbl'>{text}</div></div>";
         _steps.HtmlTemplate.Template =
-            $"<div class='row'>{Step(1, "Sepet")}<div class='line'></div>{Step(2, "Ödeme")}<div class='line'></div>{Step(3, "Onay")}</div>";
+            $"<div class='row'>{Step(1, HasTrip ? "Koltuk" : "Sepet")}<div class='line'></div>{Step(2, "Ödeme")}<div class='line'></div>{Step(3, "Onay")}</div>";
     }
 
     private void RenderSummary()
@@ -374,7 +396,7 @@ public class CheckoutView : XtraUserControl
             var badge = i.Trip != null ? $"<div class='badge'>{i.Leg}</div>" : "<div class='badge hotelbadge'>Konaklama</div>";
             var name = i.Trip != null ? $"{H(i.Trip.Company)} {H(i.Trip.Code)}" : $"{H(i.Hotel!.Name)} {i.Hotel.StarText}";
             var detail = i.Trip != null
-                ? $"{H(i.Trip.FromCity)} → {H(i.Trip.ToCity)} · {i.Trip.DepartTime:dd MMMM ddd, HH:mm} · {i.People} yolcu"
+                ? $"{H(i.Trip.FromCity)} → {H(i.Trip.ToCity)}<br>{i.Trip.DepartTime:dd MMM ddd, HH:mm}<br>Koltuk {string.Join(", ", i.Seats)}"
                 : $"{H(i.Hotel!.CityName)} · {i.CheckIn:dd.MM} – {i.CheckOut:dd.MM.yyyy} · {(i.CheckOut - i.CheckIn).Days} gece · {i.RoomCount} oda";
             var unit = i.Trip != null ? $"{i.Trip.Price:#,##0} ₺ × {i.People}" : $"{i.Hotel!.PricePerNight:#,##0} ₺ / gece";
             sb.Append($"<div class='item'><div class='icon'>{icon}</div><div class='main'>{badge}<div class='name'>{name}</div><div class='detail'>{detail}</div></div>")
@@ -471,7 +493,7 @@ public class CheckoutView : XtraUserControl
             .Append($"<div class='r'><div>Ödenen tutar</div><div><b>{Money(plan.Total)}</b></div></div>")
             .Append($"<div class='r'><div>Ödeme</div><div>{paidWith}</div></div>");
         if (reference != null) sb.Append($"<div class='r'><div>Ödeme referansı</div><div>{H(reference)}</div></div>");
-        foreach (var i in _items) sb.Append($"<div class='r'><div>{H(i.Title)}</div><div>{i.Total:#,##0} ₺</div></div>");
+        foreach (var i in _items) sb.Append($"<div class='r'><div>{H(i.Title)}{(i.Seats.Count > 0 ? $" · Koltuk {string.Join(", ", i.Seats)}" : "")}</div><div>{i.Total:#,##0} ₺</div></div>");
         if (plan.Fee > 0) sb.Append($"<div class='r'><div>Taksit bedeli (%{plan.RatePercent:0.#})</div><div>+{Money(plan.Fee)}</div></div>");
         sb.Append("</div><div class='sub'>Bu bir demo ödemedir; karttan para çekilmedi.</div></div>");
         _done.HtmlTemplate.Template = sb.ToString();

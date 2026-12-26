@@ -26,7 +26,7 @@ public class AccountView : AccountViewBase
     {
         _summary.Height = Theme.Px(208);
         _summary.BackColor = Theme.Background;
-        _summary.HtmlTemplate.Styles = Css;
+        _summary.HtmlTemplate.Styles = Theme.Css(Css);
         _summary.ElementMouseClick += (_, e) =>
         {
             for (var el = e.Element; el != null; el = el.ParentElement)
@@ -76,8 +76,8 @@ public class AccountView : AccountViewBase
         var bi = lc.Root.AddItem("", button);
         bi.TextVisible = false;
         bi.SizeConstraintsType = SizeConstraintsType.Custom;
-        bi.MinSize = new Size(100, 40);
-        bi.MaxSize = new Size(0, 40);
+        bi.MinSize = Theme.Scaled(100, 40);
+        bi.MaxSize = Theme.Scaled(0, 40);
         lc.Root.AddItem(new EmptySpaceItem());
 
         var head = new PanelControl { Dock = DockStyle.Top, Height = Theme.Px(62), BorderStyle = BorderStyles.NoBorder, Padding = Theme.Px(14, 12, 14, 0) };
@@ -86,7 +86,7 @@ public class AccountView : AccountViewBase
         sub.Appearance.ForeColor = Theme.Muted;
         sub.Appearance.Options.UseForeColor = true;
         var t = new LabelControl { Text = title, Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.None, Height = Theme.Px(26) };
-        t.Appearance.Font = new Font(Theme.FontName, 12f, FontStyle.Bold);
+        t.Appearance.Font = Theme.Font(12f, FontStyle.Bold);
         t.Appearance.ForeColor = Theme.Text;
         t.Appearance.Options.UseFont = t.Appearance.Options.UseForeColor = true;
         head.Controls.Add(sub);

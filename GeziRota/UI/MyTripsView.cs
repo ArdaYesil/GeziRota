@@ -17,7 +17,7 @@ public class MyTripsView : AccountViewBase
     public MyTripsView() : base("🎫 Seferlerim", "Aldığın uçak, otobüs ve tren biletleri. Yaklaşan bir seferi buradan iptal edebilirsin.")
     {
         _html.BackColor = Theme.Background;
-        _html.HtmlTemplate.Styles = Css;
+        _html.HtmlTemplate.Styles = Theme.Css(Css);
         _html.ElementMouseClick += (_, e) =>
         {
             for (var el = e.Element; el != null; el = el.ParentElement)

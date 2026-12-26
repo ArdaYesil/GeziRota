@@ -30,14 +30,14 @@ public abstract class AccountViewBase : XtraUserControl
             e.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
         };
         var icon = new LabelControl { Text = "🔒", AutoSizeMode = LabelAutoSizeMode.None, Bounds = new Rectangle(Theme.Px(28), Theme.Px(22), Theme.Px(380), Theme.Px(40)) };
-        icon.Appearance.Font = new Font(Theme.FontName, 20f);
+        icon.Appearance.Font = Theme.Font(20f);
         icon.Appearance.Options.UseFont = true;
         var msg = new LabelControl
         {
             Text = "Bu ekranı görmek için giriş yapmalısın.", AutoSizeMode = LabelAutoSizeMode.None,
             Bounds = new Rectangle(Theme.Px(28), Theme.Px(68), Theme.Px(390), Theme.Px(28))
         };
-        msg.Appearance.Font = new Font(Theme.FontName, 12f, FontStyle.Bold);
+        msg.Appearance.Font = Theme.Font(12f, FontStyle.Bold);
         msg.Appearance.ForeColor = Theme.Text;
         msg.Appearance.Options.UseFont = msg.Appearance.Options.UseForeColor = true;
         var btn = Ui.Button("Giriş Yap / Kayıt Ol", (_, _) => LoginView.EnsureLoggedIn(FindForm(), "Rezervasyonlarını ve gezi planlarını görmek için giriş yap."), true);
@@ -138,7 +138,7 @@ public class PlansView : AccountViewBase
         _memo.Properties.ReadOnly = true;
         _memo.Properties.BorderStyle = BorderStyles.NoBorder;
         _memo.Properties.AppearanceReadOnly.BackColor = Theme.Surface;
-        _memo.Font = new Font(Theme.FontName, 10.5f);
+        _memo.Font = Theme.Font(10.5f);
 
         // Solda plan listesi, sağda seçilen planın günlük programı (iki ayrı kart)
         var memoCard = Ui.Card(_memo, Theme.Px(16, 0, 0, 0), Theme.Px(12, 10, 8, 8));

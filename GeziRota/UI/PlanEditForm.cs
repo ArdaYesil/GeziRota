@@ -20,15 +20,15 @@ public class PlanEditForm : XtraForm
         Text = $"Planı Düzenle – {plan.CityName}";
         StartPosition = FormStartPosition.CenterParent;
         MinimizeBox = false;
-        ClientSize = new Size(620, 560);
-        MinimumSize = new Size(480, 420);
+        ClientSize = new Size(Theme.Px(496), Theme.Px(448));
+        MinimumSize = new Size(Theme.Px(384), Theme.Px(336));
 
         _title.Text = plan.Title;
         _title.Properties.MaxLength = 120;
         _start.DateTime = plan.StartDate;
         _end.DateTime = plan.EndDate;
         _text.Text = plan.PlanText.Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
-        _text.Font = new Font("Segoe UI", 10f);
+        _text.Font = Theme.Font(10f);
         _text.Properties.ScrollBars = ScrollBars.Vertical;
 
         var lc = new LayoutControl { Dock = DockStyle.Fill };
@@ -49,8 +49,8 @@ public class PlanEditForm : XtraForm
         foreach (var it in new[] { saveItem, cancelItem })
         {
             it.SizeConstraintsType = SizeConstraintsType.Custom;
-            it.MinSize = new Size(100, 40);
-            it.MaxSize = new Size(0, 40);
+            it.MinSize = Theme.Scaled(100, 40);
+            it.MaxSize = Theme.Scaled(0, 40);
         }
         Controls.Add(lc);
         AcceptButton = null; // çok satırlı metinde Enter yeni satır olsun

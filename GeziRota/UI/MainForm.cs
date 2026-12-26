@@ -32,7 +32,9 @@ public class MainForm : XtraForm
     {
         Text = "GeziRota – Bilet & Tatil Planlayıcı";
         WindowState = FormWindowState.Maximized;
-        MinimumSize = new Size(Theme.Px(1200), Theme.Px(720));
+        // En küçük boy hiçbir zaman ekrandan büyük olmasın; yoksa sayfanın altı görünmez
+        var screen = Screen.PrimaryScreen!.WorkingArea.Size;
+        MinimumSize = new Size(Math.Min(Theme.Px(1200), screen.Width), Math.Min(Theme.Px(720), screen.Height));
         Theme.Back(_host, Theme.Background);
 
         // ---- Menü
@@ -88,14 +90,17 @@ public class MainForm : XtraForm
 
     private readonly Dictionary<string, Func<Control>> _factories = new();
 
+    /// <summary>Menü, Windows ölçeğini satır boyuna kendisi uygular; Px kullanılırsa iki kez büyür.</summary>
+    private static int MenuItemHeight => Theme.Scaled(0, 40).Height;
+
     private static AccordionControlElement Group(string text) =>
         new(ElementStyle.Group) { Text = text, Expanded = true };
 
     private AccordionControlElement NavItem(string text, string key, Func<Control> factory, DevExpress.Utils.Svg.SvgImage svg)
     {
-        var e = new AccordionControlElement(ElementStyle.Item) { Text = text, Tag = key, Height = Theme.Px(36) };
+        var e = new AccordionControlElement(ElementStyle.Item) { Text = text, Tag = key, Height = MenuItemHeight };
         e.ImageOptions.SvgImage = svg;
-        e.ImageOptions.SvgImageSize = new Size(22, 22);
+        e.ImageOptions.SvgImageSize = Theme.Scaled(22, 22);
         e.Click += (_, _) => Show(key);
         _factories[key] = factory;
         _navItems[key] = e;
@@ -104,9 +109,9 @@ public class MainForm : XtraForm
 
     private AccordionControlElement ActionItem(string text, DevExpress.Utils.Svg.SvgImage svg, Action action)
     {
-        var e = new AccordionControlElement(ElementStyle.Item) { Text = text, Height = Theme.Px(36) };
+        var e = new AccordionControlElement(ElementStyle.Item) { Text = text, Height = MenuItemHeight };
         e.ImageOptions.SvgImage = svg;
-        e.ImageOptions.SvgImageSize = new Size(22, 22);
+        e.ImageOptions.SvgImageSize = Theme.Scaled(22, 22);
         e.Click += (_, _) =>
         {
             action();
@@ -123,20 +128,20 @@ public class MainForm : XtraForm
         a.AccordionControl.Options.UseBackColor = true;
 
         a.Group.Normal.ForeColor = Color.FromArgb(150, 196, 202);
-        a.Group.Normal.Font = new Font(Theme.FontName, 8.5f, FontStyle.Bold);
+        a.Group.Normal.Font = Theme.Font(8.5f, FontStyle.Bold);
         a.Group.Normal.Options.UseForeColor = a.Group.Normal.Options.UseFont = true;
         a.Group.Hovered.ForeColor = Color.White;
         a.Group.Hovered.Options.UseForeColor = true;
 
         a.Item.Normal.ForeColor = Color.FromArgb(230, 242, 244);
-        a.Item.Normal.Font = new Font(Theme.FontName, 10f);
+        a.Item.Normal.Font = Theme.Font(10f);
         a.Item.Normal.Options.UseForeColor = a.Item.Normal.Options.UseFont = true;
         a.Item.Hovered.BackColor = Color.FromArgb(18, 96, 110);
         a.Item.Hovered.ForeColor = Color.White;
         a.Item.Hovered.Options.UseBackColor = a.Item.Hovered.Options.UseForeColor = true;
         a.Item.Pressed.BackColor = Theme.Primary;
         a.Item.Pressed.ForeColor = Color.White;
-        a.Item.Pressed.Font = new Font(Theme.FontName, 10f, FontStyle.Bold);
+        a.Item.Pressed.Font = Theme.Font(10f, FontStyle.Bold);
         a.Item.Pressed.Options.UseBackColor = a.Item.Pressed.Options.UseForeColor = a.Item.Pressed.Options.UseFont = true;
     }
 
@@ -148,7 +153,7 @@ public class MainForm : XtraForm
         sub.Appearance.ForeColor = Color.FromArgb(150, 196, 202);
         sub.Appearance.Options.UseForeColor = true;
         var logo = new LabelControl { Text = "✈ GeziRota", Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.None, Height = Theme.Px(36) };
-        logo.Appearance.Font = new Font(Theme.FontName, 18f, FontStyle.Bold);
+        logo.Appearance.Font = Theme.Font(18f, FontStyle.Bold);
         logo.Appearance.ForeColor = Color.White;
         logo.Appearance.Options.UseFont = logo.Appearance.Options.UseForeColor = true;
         p.Controls.Add(sub);
@@ -164,7 +169,7 @@ public class MainForm : XtraForm
         _userName.Dock = DockStyle.Top;
         _userName.AutoSizeMode = LabelAutoSizeMode.None;
         _userName.Height = Theme.Px(24);
-        _userName.Appearance.Font = new Font(Theme.FontName, 10.5f, FontStyle.Bold);
+        _userName.Appearance.Font = Theme.Font(10.5f, FontStyle.Bold);
         _userName.Appearance.ForeColor = Color.White;
         _userName.Appearance.Options.UseFont = _userName.Appearance.Options.UseForeColor = true;
         _userName.Appearance.TextOptions.Trimming = DevExpress.Utils.Trimming.EllipsisCharacter;
@@ -175,7 +180,7 @@ public class MainForm : XtraForm
         _aiInfo.AutoSizeMode = LabelAutoSizeMode.None;
         _aiInfo.Height = Theme.Px(40);
         _aiInfo.Appearance.ForeColor = Color.FromArgb(150, 196, 202);
-        _aiInfo.Appearance.Font = new Font(Theme.FontName, 8.5f);
+        _aiInfo.Appearance.Font = Theme.Font(8.5f);
         _aiInfo.Appearance.Options.UseForeColor = _aiInfo.Appearance.Options.UseFont = true;
         _aiInfo.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
 

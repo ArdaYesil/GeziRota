@@ -51,7 +51,7 @@ public sealed class BookingRepository : RepositoryBase, IBookingRepository
                 ("$s", ToDb(item.Trip?.DepartTime ?? item.CheckIn)),
                 ("$e", item.Trip != null ? null : ToDb(item.CheckOut)),
                 ("$pe", item.People),
-                ("$se", item.Trip != null ? AssignSeats(con, tx, item.Trip, item.People) : null),
+                ("$se", item.Trip != null ? AssignSeats(con, tx, item) : null),
                 ("$tp", (double)(item.Total + fee)), ("$pk", packageCode), ("$c", ToDb(DateTime.Now)));
             cmd.Transaction = tx;
             cmd.ExecuteNonQuery();
@@ -60,19 +60,36 @@ public sealed class BookingRepository : RepositoryBase, IBookingRepository
         return packageCode != "" ? packageCode : firstPnr;
     }
 
-    private static string AssignSeats(SqliteConnection con, SqliteTransaction tx, Trip trip, int people)
+    /// <summary>
+    /// Seçilen koltukları satın alma anında yeniden denetler; seçim yoksa yan yana boş yer verir.
+    /// </summary>
+    private static string AssignSeats(SqliteConnection con, SqliteTransaction tx, CartItem item)
     {
-        using var cmd = Command(con, "SELECT IFNULL(SUM(People),0) FROM Bookings WHERE TripId=$t AND Status='Aktif'", ("$t", trip.Id));
-        cmd.Transaction = tx;
-        int sold = Convert.ToInt32(cmd.ExecuteScalar());
-        int perRow = trip.Type == "Otobüs" ? 3 : trip.Type == "Tren" ? 4 : 6;
-        var seats = new List<string>();
-        for (int i = 0; i < people; i++)
-        {
-            int n = sold + i;
-            seats.Add($"{n / perRow + 1}{(char)('A' + n % perRow)}");
-        }
+        var trip = item.Trip!;
+        var map = new SeatMap(trip.Type, trip.TotalSeats, ReadTaken(con, tx, trip.Id));
+        var seats = item.Seats.Count == 0 ? map.Suggest(item.People) : item.Seats;
+        if (seats.Count != item.People || seats.Distinct().Count() != seats.Count || !seats.All(map.Exists))
+            throw new InvalidOperationException($"{trip.Code} seferi için {item.People} koltuk seçmelisin.");
+        var taken = seats.Where(map.IsTaken).ToList();
+        if (taken.Count > 0)
+            throw new InvalidOperationException($"{trip.Code} seferinde {string.Join(", ", taken)} az önce satıldı. Koltuk seçimine dönüp başka bir yer seç.");
         return string.Join(", ", seats);
+    }
+
+    public List<string> TakenSeats(int tripId)
+    {
+        using var con = Open();
+        return ReadTaken(con, null, tripId);
+    }
+
+    private static List<string> ReadTaken(SqliteConnection con, SqliteTransaction? tx, int tripId)
+    {
+        using var cmd = Command(con, "SELECT Seats FROM Bookings WHERE TripId=$t AND Status='Aktif' AND Seats IS NOT NULL", ("$t", tripId));
+        cmd.Transaction = tx;
+        using var r = cmd.ExecuteReader();
+        var list = new List<string>();
+        while (r.Read()) list.AddRange(SeatMap.Parse(r.GetString(0)));
+        return list;
     }
 
     private static string NewCode(int len)
