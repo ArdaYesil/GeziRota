@@ -208,3 +208,7 @@ masaüstü uygulamasını çalıştırmak ya da değerlendirmek için gerekmez. 
 ## Not
 
 DevExpress şu an **deneme (trial) lisansıyla** derleniyor; deneme süresi 08.01.2027'de bitiyor.
+
+## Canlı site (ödev dışı ek çalışma)
+
+[biletrota.flyasp.net](https://biletrota.flyasp.net)
