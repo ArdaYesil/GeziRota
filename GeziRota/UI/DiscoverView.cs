@@ -84,10 +84,10 @@ public class DiscoverView : XtraUserControl
         _origin.Properties.NullText = "";
         _origin.EditValue = AppServices.Cities.All.First(c => c.Name == "İstanbul").Id;
 
-        _start.DateTime = DateTime.Today.AddDays(14);
-        _end.DateTime = DateTime.Today.AddDays(18);
-        _start.Properties.MinValue = DateTime.Today;
-        _end.Properties.MinValue = DateTime.Today.AddDays(1);
+        _start.DateTime = Clock.Today.AddDays(14);
+        _end.DateTime = Clock.Today.AddDays(18);
+        _start.Properties.MinValue = Clock.Today;
+        _end.Properties.MinValue = Clock.Today.AddDays(1);
         _start.EditValueChanged += (_, _) =>
         {
             if (_end.DateTime <= _start.DateTime) _end.DateTime = _start.DateTime.AddDays(3);
@@ -300,7 +300,7 @@ public class DiscoverView : XtraUserControl
     {
         var origin = AppServices.Cities.GetById(Convert.ToInt32(_origin.EditValue ?? 0));
         if (origin == null) { Ui.Warn(FindForm(), "Kalkış şehrini seç."); return null; }
-        if (_start.DateTime.Date < DateTime.Today) { Ui.Warn(FindForm(), "Gidiş tarihi bugünden önce olamaz."); return null; }
+        if (_start.DateTime.Date < Clock.Today) { Ui.Warn(FindForm(), "Gidiş tarihi bugünden önce olamaz."); return null; }
         if (_end.DateTime.Date <= _start.DateTime.Date) { Ui.Warn(FindForm(), "Dönüş tarihi gidişten sonra olmalı."); return null; }
         if ((_end.DateTime - _start.DateTime).TotalDays > 21) { Ui.Warn(FindForm(), "En fazla 21 günlük gezi planlanabilir."); return null; }
 

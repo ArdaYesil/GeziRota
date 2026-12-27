@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using GeziRota.Models;
 using GeziRota.Services;
-using Microsoft.Data.Sqlite;
+using System.Data.Common;
 
 namespace GeziRota.Data;
 
@@ -19,15 +19,15 @@ public sealed class BookingRepository : RepositoryBase, IBookingRepository
         decimal sum = list.Sum(i => i.Total), feeLeft = installmentFee;
 
         using var con = Open();
-        using var tx = con.BeginTransaction();
+        using var tx = Database.BeginWrite(con);
         foreach (var item in list)
         {
             if (item.Trip != null)
             {
                 // Admin seferi iptal ettiyse (-1) ya da sefer kalktıysa (-2) satılamaz
                 using var chk = Command(con,
-                    "SELECT CASE WHEN Status <> 'Aktif' THEN -1 WHEN DepartTime <= $now THEN -2 ELSE TotalSeats - IFNULL((SELECT SUM(People) FROM Bookings WHERE TripId=$t AND Status='Aktif'),0) END FROM Trips WHERE Id=$t",
-                    ("$t", item.Trip.Id), ("$now", ToDb(DateTime.Now)));
+                    "SELECT CASE WHEN Status <> 'Aktif' THEN -1 WHEN DepartTime <= @now THEN -2 ELSE TotalSeats - COALESCE((SELECT SUM(People) FROM Bookings WHERE TripId=@t AND Status='Aktif'),0) END FROM Trips WHERE Id=@t",
+                    ("@t", item.Trip.Id), ("@now", ToDb(Clock.Now)));
                 chk.Transaction = tx;
                 var free = Convert.ToInt32(chk.ExecuteScalar());
                 if (free == -2)
@@ -47,15 +47,15 @@ public sealed class BookingRepository : RepositoryBase, IBookingRepository
             if (firstPnr == "") firstPnr = pnr;
             using var cmd = Command(con, """
                 INSERT INTO Bookings(UserId,Pnr,Kind,TripId,HotelId,StartDate,EndDate,People,Seats,TotalPrice,Status,PackageCode,CreatedAt)
-                VALUES($u,$p,$k,$t,$h,$s,$e,$pe,$se,$tp,'Aktif',$pk,$c)
+                VALUES(@u,@p,@k,@t,@h,@s,@e,@pe,@se,@tp,'Aktif',@pk,@c)
                 """,
-                ("$u", userId), ("$p", pnr), ("$k", item.Trip != null ? "Bilet" : "Otel"),
-                ("$t", item.Trip?.Id), ("$h", item.Hotel?.Id),
-                ("$s", ToDb(item.Trip?.DepartTime ?? item.CheckIn)),
-                ("$e", item.Trip != null ? null : ToDb(item.CheckOut)),
-                ("$pe", item.People),
-                ("$se", item.Trip != null ? AssignSeats(con, tx, item) : null),
-                ("$tp", (double)(item.Total + fee)), ("$pk", packageCode), ("$c", ToDb(DateTime.Now)));
+                ("@u", userId), ("@p", pnr), ("@k", item.Trip != null ? "Bilet" : "Otel"),
+                ("@t", item.Trip?.Id), ("@h", item.Hotel?.Id),
+                ("@s", ToDb(item.Trip?.DepartTime ?? item.CheckIn)),
+                ("@e", item.Trip != null ? null : ToDb(item.CheckOut)),
+                ("@pe", item.People),
+                ("@se", item.Trip != null ? AssignSeats(con, tx, item) : null),
+                ("@tp", (double)(item.Total + fee)), ("@pk", packageCode), ("@c", ToDb(Clock.Now)));
             cmd.Transaction = tx;
             cmd.ExecuteNonQuery();
         }
@@ -64,12 +64,12 @@ public sealed class BookingRepository : RepositoryBase, IBookingRepository
     }
 
     /// <summary>Otelin tarihlerini ve boş odasını satın alma anında yeniden denetler.</summary>
-    private static void CheckHotel(SqliteConnection con, SqliteTransaction tx, CartItem item)
+    private static void CheckHotel(DbConnection con, DbTransaction tx, CartItem item)
     {
         var hotel = item.Hotel!;
-        if (item.CheckIn.Date < DateTime.Today) throw new InvalidOperationException($"{hotel.Name} için giriş tarihi geçmiş. Yeni bir tarih seç.");
+        if (item.CheckIn.Date < Clock.Today) throw new InvalidOperationException($"{hotel.Name} için giriş tarihi geçmiş. Yeni bir tarih seç.");
         if (item.CheckOut.Date <= item.CheckIn.Date) throw new InvalidOperationException($"{hotel.Name} için çıkış tarihi girişten sonra olmalı.");
-        var free = hotel.TotalRooms - HotelRepository.BusyRooms(con, tx, "HotelId=$id", hotel.Id, item.CheckIn, item.CheckOut).GetValueOrDefault(hotel.Id);
+        var free = hotel.TotalRooms - HotelRepository.BusyRooms(con, tx, "HotelId=@id", hotel.Id, item.CheckIn, item.CheckOut).GetValueOrDefault(hotel.Id);
         if (free < item.RoomCount)
             throw new InvalidOperationException($"{hotel.Name} otelinde bu tarihlerde yeterli boş oda kalmadı ({Math.Max(0, free)} oda). Başka bir otel ya da tarih seç.");
     }
@@ -77,7 +77,7 @@ public sealed class BookingRepository : RepositoryBase, IBookingRepository
     /// <summary>
     /// Seçilen koltukları satın alma anında yeniden denetler; seçim yoksa yan yana boş yer verir.
     /// </summary>
-    private static string AssignSeats(SqliteConnection con, SqliteTransaction tx, CartItem item)
+    private static string AssignSeats(DbConnection con, DbTransaction tx, CartItem item)
     {
         var trip = item.Trip!;
         var map = new SeatMap(trip.Type, trip.TotalSeats, ReadTaken(con, tx, trip.Id));
@@ -96,9 +96,9 @@ public sealed class BookingRepository : RepositoryBase, IBookingRepository
         return ReadTaken(con, null, tripId);
     }
 
-    private static List<string> ReadTaken(SqliteConnection con, SqliteTransaction? tx, int tripId)
+    private static List<string> ReadTaken(DbConnection con, DbTransaction? tx, int tripId)
     {
-        using var cmd = Command(con, "SELECT Seats FROM Bookings WHERE TripId=$t AND Status='Aktif' AND Seats IS NOT NULL", ("$t", tripId));
+        using var cmd = Command(con, "SELECT Seats FROM Bookings WHERE TripId=@t AND Status='Aktif' AND Seats IS NOT NULL", ("@t", tripId));
         cmd.Transaction = tx;
         using var r = cmd.ExecuteReader();
         var list = new List<string>();
@@ -112,20 +112,20 @@ public sealed class BookingRepository : RepositoryBase, IBookingRepository
         return new string(Enumerable.Range(0, len).Select(_ => chars[RandomNumberGenerator.GetInt32(chars.Length)]).ToArray());
     }
 
-    public List<Booking> GetByUser(int userId) => Query("WHERE b.UserId=$u", ("$u", userId));
+    public List<Booking> GetByUser(int userId) => Query("WHERE b.UserId=@u", ("@u", userId));
 
     /// <summary>Tüm kullanıcıların rezervasyonları (admin paneli).</summary>
     public List<Booking> GetAll() => Query("");
 
     /// <summary>Rezervasyonu sahibinden bağımsız iptal eder (yalnızca admin servisi çağırır).</summary>
     public void CancelAny(int bookingId) =>
-        Execute("UPDATE Bookings SET Status='İptal' WHERE Id=$i", ("$i", bookingId));
+        Execute("UPDATE Bookings SET Status=@s WHERE Id=@i", ("@s", "İptal"), ("@i", bookingId));
 
     private List<Booking> Query(string where, params (string, object?)[] parameters)
     {
         using var con = Open();
         using var cmd = Command(con, $"""
-            SELECT b.Id,b.Pnr,b.Kind,b.StartDate,b.EndDate,b.People,b.Seats,b.TotalPrice,b.Status,IFNULL(b.PackageCode,''),b.CreatedAt,
+            SELECT b.Id,b.Pnr,b.Kind,b.StartDate,b.EndDate,b.People,b.Seats,b.TotalPrice,b.Status,COALESCE(b.PackageCode,''),b.CreatedAt,
                    t.Type,t.Company,t.Code,f.Name,d.Name,t.ArriveTime, h.Name,h.Stars,hc.Name, u.FullName, u.Email, u.Id, u.EmailState
             FROM Bookings b
             JOIN Users u ON u.Id=b.UserId
@@ -170,5 +170,5 @@ public sealed class BookingRepository : RepositoryBase, IBookingRepository
     }
 
     public void Cancel(int userId, int bookingId) =>
-        Execute("UPDATE Bookings SET Status='İptal' WHERE Id=$i AND UserId=$u", ("$i", bookingId), ("$u", userId));
+        Execute("UPDATE Bookings SET Status=@s WHERE Id=@i AND UserId=@u", ("@s", "İptal"), ("@i", bookingId), ("@u", userId));
 }

@@ -1,6 +1,6 @@
 using GeziRota.Models;
 using GeziRota.Services;
-using Microsoft.Data.Sqlite;
+using System.Data.Common;
 
 namespace GeziRota.Data;
 
@@ -17,14 +17,14 @@ public sealed class HotelRepository : RepositoryBase, IHotelRepository
         var season = checkIn.Month is 6 or 7 or 8 ? 1.25m : checkIn.Month is 12 or 1 or 2 ? 0.9m : 1m;
 
         using var con = Open();
-        var busy = BusyRooms(con, null, "HotelId IN (SELECT Id FROM Hotels WHERE CityId=$id)", cityId, checkIn, checkOut);
+        var busy = BusyRooms(con, null, "HotelId IN (SELECT Id FROM Hotels WHERE CityId=@id)", cityId, checkIn, checkOut);
         using var cmd = Command(con, """
             SELECT h.Id,h.CityId,c.Name,h.Name,h.Stars,h.PricePerNight,h.Rating,h.Features,h.Source,h.Lat,h.Lon
-            FROM Hotels h JOIN Cities c ON c.Id = h.CityId WHERE h.CityId = $c
+            FROM Hotels h JOIN Cities c ON c.Id = h.CityId WHERE h.CityId = @c
               -- Şehrin gerçek otelleri varsa örnek oteller listelenmez (eski rezervasyonlar için tabloda kalır)
-              AND (h.Source = $real OR NOT EXISTS (SELECT 1 FROM Hotels x WHERE x.CityId = h.CityId AND x.Source = $real))
+              AND (h.Source = @real OR NOT EXISTS (SELECT 1 FROM Hotels x WHERE x.CityId = h.CityId AND x.Source = @real))
             ORDER BY h.Rating DESC, h.Stars DESC, h.Id
-            """, ("$c", cityId), ("$real", Hotel.RealSource));
+            """, ("@c", cityId), ("@real", Hotel.RealSource));
         using var r = cmd.ExecuteReader();
         var list = new List<Hotel>();
         while (r.Read())
@@ -44,13 +44,13 @@ public sealed class HotelRepository : RepositoryBase, IHotelRepository
     }
 
     /// <summary>Otellerin verilen tarihler arasındaki en dolu gecesinde satılmış oda sayısı.</summary>
-    /// <param name="filter">Oteli ya da otelleri seçen SQL koşulu; $id parametresini kullanır.</param>
-    internal static Dictionary<int, int> BusyRooms(SqliteConnection con, SqliteTransaction? tx, string filter, int id, DateTime checkIn, DateTime checkOut)
+    /// <param name="filter">Oteli ya da otelleri seçen SQL koşulu; @id parametresini kullanır.</param>
+    internal static Dictionary<int, int> BusyRooms(DbConnection con, DbTransaction? tx, string filter, int id, DateTime checkIn, DateTime checkOut)
     {
         using var cmd = Command(con, $"""
             SELECT HotelId,StartDate,EndDate,People FROM Bookings
-            WHERE Status='Aktif' AND {filter} AND StartDate < $out AND EndDate > $in
-            """, ("$id", id), ("$in", ToDb(checkIn.Date)), ("$out", ToDb(checkOut.Date)));
+            WHERE Status='Aktif' AND {filter} AND StartDate < @out AND EndDate > @in
+            """, ("@id", id), ("@in", ToDb(checkIn.Date)), ("@out", ToDb(checkOut.Date)));
         cmd.Transaction = tx;
         var stays = new List<(int hotel, DateTime from, DateTime to, int rooms)>();
         using (var r = cmd.ExecuteReader())

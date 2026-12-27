@@ -68,6 +68,10 @@ public static class Icons
         "<path d='M16 3l11 4v8c0 7-5 12-11 14C10 27 5 22 5 15V7z' fill='#E25734'/>" +
         "<path d='M11 16l3.5 3.5L21 12' fill='none' stroke='#fff' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/>");
 
+    public static SvgImage Database => Svg(
+        "<path d='M16 3C9 3 4 5 4 8v16c0 3 5 5 12 5s12-2 12-5V8c0-3-5-5-12-5z' fill='#93C5FD'/><ellipse cx='16' cy='8' rx='12' ry='5' fill='#3B82F6'/>" +
+        "<path d='M4 14c0 3 5 5 12 5s12-2 12-5M4 20c0 3 5 5 12 5s12-2 12-5' fill='none' stroke='#3B82F6' stroke-width='2'/>");
+
     public static SvgImage Mail => Svg(
         "<rect x='3' y='7' width='26' height='19' rx='3' fill='#0078D4'/>" +
         "<path d='M5 10l11 8 11-8' fill='none' stroke='#fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/>");

@@ -205,7 +205,7 @@ public class Booking
 
     public bool IsTicket => Kind == "Bilet";
     public bool IsCancelled => Status == "İptal";
-    public bool IsUpcoming => !IsCancelled && StartDate > DateTime.Now;
+    public bool IsUpcoming => !IsCancelled && StartDate > Clock.Now;
     public string Icon => TripType switch { "Uçak" => "✈", "Tren" => "🚆", "Otobüs" => "🚌", _ => "🏨" };
 }
 

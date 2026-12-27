@@ -20,7 +20,7 @@ public sealed class WeatherService : IWeatherService
         start = start.Date;
         end = end.Date;
         // Tahmin gün içinde değiştiği için önbellek anahtarında bugünün tarihi de var
-        var key = $"{city.Id}|{start:yyyyMMdd}|{end:yyyyMMdd}|{DateTime.Today:yyyyMMdd}";
+        var key = $"{city.Id}|{start:yyyyMMdd}|{end:yyyyMMdd}|{Clock.Today:yyyyMMdd}";
         if (_cache.TryGetValue(key, out var cached)) return cached;
 
         var known = (await ForecastAsync(city, start, end, ct)).ToDictionary(d => d.Date);
@@ -32,7 +32,7 @@ public sealed class WeatherService : IWeatherService
     {
         // Servisin günleri UTC'ye göre sayılır
         var last = DateTime.UtcNow.Date.AddDays(ForecastDays - 1);
-        var from = start < DateTime.Today ? DateTime.Today : start;
+        var from = start < Clock.Today ? Clock.Today : start;
         var to = end < last ? end : last;
         if (from > to) return [];
 

@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using GeziRota.Models;
 using GeziRota.Services;
 
@@ -24,57 +24,26 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
         if (fromId == toId) return new();
         EnsureTrips(fromId, toId, day.Date, type);
 
-        using var con = Open();
-        using var cmd = Command(con, """
-            SELECT t.Id,t.Code,t.Type,t.Company,t.FromCityId,t.ToCityId,f.Name,d.Name,t.DepartTime,t.ArriveTime,t.Price,t.TotalSeats,
-                   IFNULL((SELECT SUM(b.People) FROM Bookings b WHERE b.TripId = t.Id AND b.Status = 'Aktif'),0), t.Source
-            FROM Trips t JOIN Cities f ON f.Id = t.FromCityId JOIN Cities d ON d.Id = t.ToCityId
-            WHERE t.FromCityId = $f AND t.ToCityId = $t AND t.DepartTime > $now AND t.DepartTime >= $d1 AND t.DepartTime < $d2
-              AND t.Status = 'Aktif'   -- kalkmış ve iptal edilmiş seferler listelenmez
-            ORDER BY t.DepartTime
-            """, ("$f", fromId), ("$t", toId), ("$now", ToDb(DateTime.Now)), ("$d1", ToDb(day.Date)), ("$d2", ToDb(day.Date.AddDays(1))));
-        var list = new List<Trip>();
-        using var r = cmd.ExecuteReader();
-        while (r.Read())
-        {
-            var t = new Trip
-            {
-                Id = r.GetInt32(0), Code = r.GetString(1), Type = r.GetString(2), Company = r.GetString(3),
-                FromCityId = r.GetInt32(4), ToCityId = r.GetInt32(5), FromCity = r.GetString(6), ToCity = r.GetString(7),
-                DepartTime = ParseDate(r.GetString(8)), ArriveTime = ParseDate(r.GetString(9)),
-                Price = (decimal)r.GetDouble(10), TotalSeats = r.GetInt32(11), SoldSeats = r.GetInt32(12),
-                Source = r.GetString(13)
-            };
-            if (type == null || type == "Tümü" || t.Type == type) list.Add(t);
-        }
-        return list;
+        // Kalkmış ve iptal edilmiş seferler listelenmez
+        var list = Query("""
+            t.FromCityId = @f AND t.ToCityId = @t AND t.DepartTime > @now AND t.DepartTime >= @d1 AND t.DepartTime < @d2
+              AND t.Status = 'Aktif'
+            """, ("@f", fromId), ("@t", toId), ("@now", ToDb(Clock.Now)), ("@d1", ToDb(day.Date)), ("@d2", ToDb(day.Date.AddDays(1))));
+        return type is null or "Tümü" ? list : list.Where(t => t.Type == type).ToList();
     }
 
-    // ---------- Admin paneli (yetki kontrolü AdminService'te yapılır)
+    public Trip? GetById(int id) => Query("t.Id = @i", ("@i", id)).FirstOrDefault();
 
-    /// <summary>
-    /// Veritabanındaki seferler; boş bırakılan filtre uygulanmaz. Tarih verilmezse bugünden sonraki seferler gelir.
-    /// İptal edilenler de listelenir.
-    /// </summary>
-    public List<Trip> AdminSearch(int? fromId, int? toId, DateTime? day, string? type)
+    private static List<Trip> Query(string where, params (string, object?)[] parameters)
     {
-        var where = new List<string>();
-        var ps = new List<(string, object?)>();
-        if (fromId is { } f) { where.Add("t.FromCityId = $f"); ps.Add(("$f", f)); }
-        if (toId is { } to) { where.Add("t.ToCityId = $t"); ps.Add(("$t", to)); }
-        if (type is { Length: > 0 } and not "Tümü") { where.Add("t.Type = $ty"); ps.Add(("$ty", type)); }
-        var from = day?.Date ?? DateTime.Today;
-        where.Add("t.DepartTime >= $d1"); ps.Add(("$d1", ToDb(from)));
-        if (day != null) { where.Add("t.DepartTime < $d2"); ps.Add(("$d2", ToDb(from.AddDays(1)))); }
-
         using var con = Open();
         using var cmd = Command(con, $"""
             SELECT t.Id,t.Code,t.Type,t.Company,t.FromCityId,t.ToCityId,f.Name,d.Name,t.DepartTime,t.ArriveTime,t.Price,t.TotalSeats,
-                   IFNULL((SELECT SUM(b.People) FROM Bookings b WHERE b.TripId = t.Id AND b.Status = 'Aktif'),0), t.Source, t.Status
+                   COALESCE((SELECT SUM(b.People) FROM Bookings b WHERE b.TripId = t.Id AND b.Status = 'Aktif'),0), t.Source, t.Status
             FROM Trips t JOIN Cities f ON f.Id = t.FromCityId JOIN Cities d ON d.Id = t.ToCityId
-            WHERE {string.Join(" AND ", where)}
-            ORDER BY t.DepartTime LIMIT 500
-            """, ps.ToArray());
+            WHERE {where}
+            ORDER BY t.DepartTime {Database.Limit(500)}
+            """, parameters);
         var list = new List<Trip>();
         using var r = cmd.ExecuteReader();
         while (r.Read())
@@ -89,30 +58,55 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
         return list;
     }
 
+    // ---------- Admin paneli (yetki kontrolü AdminService'te yapılır)
+
+    /// <summary>
+    /// Veritabanındaki seferler; boş bırakılan filtre uygulanmaz. Tarih verilmezse bugünden sonraki seferler gelir.
+    /// İptal edilenler de listelenir.
+    /// </summary>
+    public List<Trip> AdminSearch(int? fromId, int? toId, DateTime? day, string? type)
+    {
+        var where = new List<string>();
+        var ps = new List<(string, object?)>();
+        if (fromId is { } f) { where.Add("t.FromCityId = @f"); ps.Add(("@f", f)); }
+        if (toId is { } to) { where.Add("t.ToCityId = @t"); ps.Add(("@t", to)); }
+        if (type is { Length: > 0 } and not "Tümü") { where.Add("t.Type = @ty"); ps.Add(("@ty", type)); }
+        var from = day?.Date ?? Clock.Today;
+        where.Add("t.DepartTime >= @d1"); ps.Add(("@d1", ToDb(from)));
+        if (day != null) { where.Add("t.DepartTime < @d2"); ps.Add(("@d2", ToDb(from.AddDays(1)))); }
+
+        return Query(string.Join(" AND ", where), ps.ToArray());
+    }
+
     /// <summary>Kişi başı fiyatı değiştirir; önceden alınmış biletlerin tutarı değişmez.</summary>
     public void UpdatePrice(int tripId, decimal price) =>
-        Execute("UPDATE Trips SET Price=$p WHERE Id=$i", ("$p", (double)price), ("$i", tripId));
+        Execute("UPDATE Trips SET Price=@p WHERE Id=@i", ("@p", (double)price), ("@i", tripId));
 
     /// <summary>Seferi iptal eder ve o sefere ait aktif biletleri de iptal eder; iptal edilen biletlerin numaralarını döndürür.</summary>
     public List<int> CancelTrip(int tripId)
     {
         using var con = Open();
-        using var tx = con.BeginTransaction();
-        using var trip = Command(con, "UPDATE Trips SET Status='İptal' WHERE Id=$i", ("$i", tripId));
+        using var tx = Database.BeginWrite(con);
+        using var trip = Command(con, "UPDATE Trips SET Status=@s WHERE Id=@i", ("@s", "İptal"), ("@i", tripId));
         trip.Transaction = tx;
         if (trip.ExecuteNonQuery() == 0) throw new InvalidOperationException("Sefer bulunamadı.");
-        using var bookings = Command(con, "UPDATE Bookings SET Status='İptal' WHERE TripId=$i AND Status='Aktif' RETURNING Id", ("$i", tripId));
-        bookings.Transaction = tx;
         var affected = new List<int>();
-        using (var r = bookings.ExecuteReader())
+        using (var active = Command(con, "SELECT Id FROM Bookings WHERE TripId=@i AND Status='Aktif'", ("@i", tripId)))
+        {
+            active.Transaction = tx;
+            using var r = active.ExecuteReader();
             while (r.Read()) affected.Add(r.GetInt32(0));
+        }
+        using var bookings = Command(con, "UPDATE Bookings SET Status=@s WHERE TripId=@i AND Status='Aktif'", ("@s", "İptal"), ("@i", tripId));
+        bookings.Transaction = tx;
+        bookings.ExecuteNonQuery();
         tx.Commit();
         return affected;
     }
 
     /// <summary>Listeden değil doğrudan sayılır; <see cref="AdminSearch"/> en çok 500 sefer getirdiği için eksik kalırdı.</summary>
     public int CountCancelled() => Convert.ToInt32(Scalar(
-        "SELECT COUNT(*) FROM Trips WHERE Status='İptal' AND DepartTime >= $d", ("$d", ToDb(DateTime.Today))));
+        "SELECT COUNT(*) FROM Trips WHERE Status=@s AND DepartTime >= @d", ("@s", "İptal"), ("@d", ToDb(Clock.Today))));
 
     private void EnsureTrips(int fromId, int toId, DateTime day, string? type)
     {
@@ -121,17 +115,16 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
         var to = cities.GetById(toId)!;
         // Gerçek veri yalnızca aranan tür için istenir; diğerinin istek hakkı boşa gitmez
         bool Wanted(string t) => type is null or "Tümü" || type == t;
-        var flightsPossible = Wanted("Uçak") && day >= DateTime.Today && flights is { IsConfigured: true } &&
+        var flightsPossible = Wanted("Uçak") && day >= Clock.Today && flights is { IsConfigured: true } &&
                               flights.Supports(from) && flights.Supports(to) && HasFlightRoute(from, to);
-        var busesPossible = Wanted("Otobüs") && day >= DateTime.Today && buses is { IsConfigured: true } && HasBusRoute(from, to);
+        var busesPossible = Wanted("Otobüs") && day >= Clock.Today && buses is { IsConfigured: true } && HasBusRoute(from, to);
 
-        bool Marked(string column) => Convert.ToInt32(Scalar(
-            $"SELECT {column} FROM GeneratedRoutes WHERE FromCityId=$f AND ToCityId=$t AND Day=$d",
-            ("$f", fromId), ("$t", toId), ("$d", dayKey)) ?? 0) == 1;
-        var generated = Scalar("SELECT 1 FROM GeneratedRoutes WHERE FromCityId=$f AND ToCityId=$t AND Day=$d",
-            ("$f", fromId), ("$t", toId), ("$d", dayKey)) != null;
-        var hasFlights = Marked("RealFlights");
-        var hasBuses = Marked("RealBuses");
+        var (generated, hasFlights, hasBuses) = (false, false, false);
+        using (var look = Open())
+        using (var cmd = Command(look, "SELECT RealFlights, RealBuses FROM GeneratedRoutes WHERE FromCityId=@f AND ToCityId=@t AND Day=@d",
+                   ("@f", fromId), ("@t", toId), ("@d", dayKey)))
+        using (var r = cmd.ExecuteReader())
+            if (r.Read()) (generated, hasFlights, hasBuses) = (true, r.GetInt32(0) == 1, r.GetInt32(1) == 1);
 
         // Bu gün/güzergâh hazır ve alınabilecek yeni gerçek veri yoksa bir şey yapma
         if (generated && (hasFlights || !flightsPossible) && (hasBuses || !busesPossible)) return;
@@ -165,7 +158,15 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
         if (generated && trips.Count == 0 && realFlights == null) return;
 
         using var con = Open();
-        using var tx = con.BeginTransaction();
+        using var tx = Database.BeginWrite(con);
+        // Aynı güzergâhı bu arada başka bir arama (web sitesi ya da masaüstü) hazırladıysa ikinci kez eklenmez
+        using (var state = Command(con, "SELECT RealFlights, RealBuses FROM GeneratedRoutes WHERE FromCityId=@f AND ToCityId=@t AND Day=@d",
+                   ("@f", fromId), ("@t", toId), ("@d", dayKey)))
+        {
+            state.Transaction = tx;
+            using var now = state.ExecuteReader();
+            if (now.Read() != generated || generated && (now.GetInt32(0) == 1 != hasFlights || now.GetInt32(1) == 1 != hasBuses)) return;
+        }
         if (generated)
         {
             // Daha önce üretilmiş seferleri gerçekleriyle değiştir (rezervasyonu olanlara dokunma)
@@ -173,29 +174,34 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
             {
                 if (replaced == null) continue;
                 using var del = Command(con, """
-                    DELETE FROM Trips WHERE FromCityId=$f AND ToCityId=$t AND Type=$ty AND Source=$sim AND Status='Aktif'
-                      AND DepartTime >= $d1 AND DepartTime < $d2 AND Id NOT IN (SELECT TripId FROM Bookings WHERE TripId IS NOT NULL)
-                    """, ("$f", fromId), ("$t", toId), ("$ty", replaced), ("$sim", Trip.SimulatedSource),
-                    ("$d1", ToDb(day)), ("$d2", ToDb(day.AddDays(1))));
+                    DELETE FROM Trips WHERE FromCityId=@f AND ToCityId=@t AND Type=@ty AND Source=@sim AND Status='Aktif'
+                      AND DepartTime >= @d1 AND DepartTime < @d2 AND Id NOT IN (SELECT TripId FROM Bookings WHERE TripId IS NOT NULL)
+                    """, ("@f", fromId), ("@t", toId), ("@ty", replaced), ("@sim", Trip.SimulatedSource),
+                    ("@d1", ToDb(day)), ("@d2", ToDb(day.AddDays(1))));
                 del.Transaction = tx;
                 del.ExecuteNonQuery();
             }
         }
-        foreach (var t in trips)
+        // Online veritabanında her komut internetten gidip gelir: seferler tek tek değil topluca eklenir
+        foreach (var part in trips.Chunk(100))
         {
-            using var ins = Command(con, """
-                INSERT INTO Trips(Code,Type,Company,FromCityId,ToCityId,DepartTime,ArriveTime,Price,TotalSeats,Source)
-                VALUES($c,$ty,$co,$f,$t,$d,$a,$p,$s,$src)
-                """, ("$c", t.Code), ("$ty", t.Type), ("$co", t.Company), ("$f", fromId), ("$t", toId),
-                ("$d", ToDb(t.DepartTime)), ("$a", ToDb(t.ArriveTime)), ("$p", (double)t.Price), ("$s", t.TotalSeats), ("$src", t.Source));
+            var rows = part.Select((_, i) => $"(@c{i},@ty{i},@co{i},@f,@t,@d{i},@a{i},@p{i},@s{i},@src{i})");
+            var values = part.SelectMany((t, i) => new (string, object?)[]
+            {
+                ($"@c{i}", t.Code), ($"@ty{i}", t.Type), ($"@co{i}", t.Company), ($"@d{i}", ToDb(t.DepartTime)), ($"@a{i}", ToDb(t.ArriveTime)),
+                ($"@p{i}", (double)t.Price), ($"@s{i}", t.TotalSeats), ($"@src{i}", t.Source)
+            });
+            using var ins = Command(con,
+                "INSERT INTO Trips(Code,Type,Company,FromCityId,ToCityId,DepartTime,ArriveTime,Price,TotalSeats,Source) VALUES " + string.Join(",", rows),
+                [("@f", fromId), ("@t", toId), .. values]);
             ins.Transaction = tx;
             ins.ExecuteNonQuery();
         }
-        using (var mark = Command(con, """
-                   INSERT INTO GeneratedRoutes(FromCityId,ToCityId,Day,RealFlights,RealBuses) VALUES($f,$t,$d,$rf,$rb)
-                   ON CONFLICT(FromCityId,ToCityId,Day) DO UPDATE SET RealFlights = excluded.RealFlights, RealBuses = excluded.RealBuses
-                   """, ("$f", fromId), ("$t", toId), ("$d", dayKey),
-                   ("$rf", hasFlights || realFlights != null ? 1 : 0), ("$rb", hasBuses || realBuses != null ? 1 : 0)))
+        using (var mark = Command(con, generated
+                   ? "UPDATE GeneratedRoutes SET RealFlights=@rf, RealBuses=@rb WHERE FromCityId=@f AND ToCityId=@t AND Day=@d"
+                   : "INSERT INTO GeneratedRoutes(FromCityId,ToCityId,Day,RealFlights,RealBuses) VALUES(@f,@t,@d,@rf,@rb)",
+                   ("@f", fromId), ("@t", toId), ("@d", dayKey),
+                   ("@rf", hasFlights || realFlights != null ? 1 : 0), ("@rb", hasBuses || realBuses != null ? 1 : 0)))
         {
             mark.Transaction = tx;
             mark.ExecuteNonQuery();
@@ -213,13 +219,20 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
     /// </summary>
     private List<BusFare> BusSchedule(City from, City to)
     {
-        var saved = Scalar("SELECT Fares FROM BusSchedules WHERE FromCityId=$f AND ToCityId=$t AND FetchedAt > $d",
-            ("$f", from.Id), ("$t", to.Id), ("$d", ToDb(DateTime.Now.AddDays(-7)))) as string;
+        var saved = Scalar("SELECT Fares FROM BusSchedules WHERE FromCityId=@f AND ToCityId=@t AND FetchedAt > @d",
+            ("@f", from.Id), ("@t", to.Id), ("@d", ToDb(Clock.Now.AddDays(-7)))) as string;
         if (saved != null) return JsonSerializer.Deserialize<List<BusFare>>(saved) ?? [];
 
         var fares = buses!.Search(from, to);
-        Execute("INSERT OR REPLACE INTO BusSchedules(FromCityId,ToCityId,FetchedAt,Fares) VALUES($f,$t,$d,$j)",
-            ("$f", from.Id), ("$t", to.Id), ("$d", ToDb(DateTime.Now)), ("$j", JsonSerializer.Serialize(fares)));
+        using var con = Open();
+        using var tx = Database.BeginWrite(con);
+        foreach (var sql in new[] { "DELETE FROM BusSchedules WHERE FromCityId=@f AND ToCityId=@t", "INSERT INTO BusSchedules(FromCityId,ToCityId,FetchedAt,Fares) VALUES(@f,@t,@d,@j)" })
+        {
+            using var save = Command(con, sql, ("@f", from.Id), ("@t", to.Id), ("@d", ToDb(Clock.Now)), ("@j", JsonSerializer.Serialize(fares)));
+            save.Transaction = tx;
+            save.ExecuteNonQuery();
+        }
+        tx.Commit();
         return fares;
     }
 
@@ -296,7 +309,7 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
             }
         }
         foreach (var t in trips)
-            t.Price = FareCalculator.Estimate(t.Type, from, to, km, t.DepartTime, t.Code, DateTime.Today);
+            t.Price = FareCalculator.Estimate(t.Type, from, to, km, t.DepartTime, t.Code, Clock.Today);
         return trips;
     }
 
@@ -306,28 +319,28 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
     /// </summary>
     public void RefreshEstimates()
     {
-        if (Convert.ToInt32(Scalar("PRAGMA user_version")) >= FareCalculator.Version) return;
+        if (Convert.ToInt32(Scalar(Database.ReadFareVersion)) >= FareCalculator.Version) return;
 
         using var con = Open();
         var prices = new List<(int id, decimal price)>();
-        using (var cmd = Command(con, "SELECT Id,Type,Code,FromCityId,ToCityId,DepartTime FROM Trips WHERE Source=$sim AND DepartTime >= $d",
-                   ("$sim", Trip.SimulatedSource), ("$d", ToDb(DateTime.Today))))
+        using (var cmd = Command(con, "SELECT Id,Type,Code,FromCityId,ToCityId,DepartTime FROM Trips WHERE Source=@sim AND DepartTime >= @d",
+                   ("@sim", Trip.SimulatedSource), ("@d", ToDb(Clock.Today))))
         using (var r = cmd.ExecuteReader())
             while (r.Read())
             {
                 var (from, to) = (cities.GetById(r.GetInt32(3))!, cities.GetById(r.GetInt32(4))!);
                 prices.Add((r.GetInt32(0), FareCalculator.Estimate(r.GetString(1), from, to, cities.Distance(from, to),
-                    ParseDate(r.GetString(5)), r.GetString(2), DateTime.Today)));
+                    ParseDate(r.GetString(5)), r.GetString(2), Clock.Today)));
             }
 
-        using var tx = con.BeginTransaction();
+        using var tx = Database.BeginWrite(con);
         foreach (var (id, price) in prices)
         {
-            using var update = Command(con, "UPDATE Trips SET Price=$p WHERE Id=$i", ("$p", (double)price), ("$i", id));
+            using var update = Command(con, "UPDATE Trips SET Price=@p WHERE Id=@i", ("@p", (double)price), ("@i", id));
             update.Transaction = tx;
             update.ExecuteNonQuery();
         }
-        using var version = Command(con, $"PRAGMA user_version = {FareCalculator.Version}");
+        using var version = Command(con, Database.WriteFareVersion(FareCalculator.Version));
         version.Transaction = tx;
         version.ExecuteNonQuery();
         tx.Commit();

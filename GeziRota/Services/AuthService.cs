@@ -41,6 +41,9 @@ public sealed class AuthService(IUserRepository users, IMailSender mail, EmailCo
     public bool IsLoggedIn => CurrentUser != null;
     public event EventHandler? SessionChanged;
 
+    /// <summary>Web sitesi: her istekte, oturum çerezindeki kullanıcı veritabanından okunup yeniden oturuma alınır.</summary>
+    public void Resume(User user) => CurrentUser = user;
+
     /// <summary>Son hatanın hangi alanla ilgili olduğu (ekran o alanı işaretler).</summary>
     public AuthField LastErrorField { get; private set; }
 

@@ -194,7 +194,7 @@ public sealed class DemoPaymentService : IPaymentService
     public PaymentResult Pay(CardInfo card, decimal amount)
     {
         if (amount <= 0) return PaymentResult.Fail(PaymentField.None, "Ödenecek tutar yok.");
-        var (field, error) = CardValidator.Validate(card, DateTime.Today);
+        var (field, error) = CardValidator.Validate(card, Clock.Today);
         if (error != null) return PaymentResult.Fail(field, error);
         var reference = "ODM-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(4));
         return new PaymentResult(true, null, PaymentField.None, reference, CardValidator.Mask(card.Number));

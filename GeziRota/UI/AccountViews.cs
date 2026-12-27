@@ -109,7 +109,7 @@ public class BookingsView : AccountViewBase
     private void Cancel(Booking b)
     {
         if (b.Status == "İptal") return;
-        if (b.StartDate < DateTime.Now) { Ui.Warn(FindForm(), "Geçmiş tarihli rezervasyon iptal edilemez."); return; }
+        if (b.StartDate < Clock.Now) { Ui.Warn(FindForm(), "Geçmiş tarihli rezervasyon iptal edilemez."); return; }
         if (XtraMessageBox.Show(FindForm(), $"{b.Pnr} kodlu rezervasyon iptal edilsin mi?\n{b.Title}", "İptal",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         AppServices.Bookings.Cancel(AppServices.Auth.CurrentUser!.Id, b.Id);

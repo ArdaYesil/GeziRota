@@ -23,6 +23,9 @@
     <PackageReference Include="DevExpress.Win.Grid" Version="26.1.7" />
     <PackageReference Include="DevExpress.Win.Navigation" Version="26.1.7" />
     <PackageReference Include="Markdig" Version="1.6.0" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <!-- SqlClient'ın getirdiği 10.0.15 sürümünde güvenlik açığı var -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
   </ItemGroup>
 

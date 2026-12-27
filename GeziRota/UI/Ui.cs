@@ -209,7 +209,7 @@ public static class Ui
             e.Graph.Font = new Font(Theme.FontName, 13f, FontStyle.Bold);
             e.Graph.DrawString($"BiletRota – {title}", Theme.PrimaryDark, new RectangleF(0, 0, 700, 28), DevExpress.XtraPrinting.BorderSide.None);
             e.Graph.Font = small;
-            e.Graph.DrawString($"Oluşturulma: {DateTime.Now:dd.MM.yyyy HH:mm}", Theme.Muted, new RectangleF(0, 28, 700, 22), DevExpress.XtraPrinting.BorderSide.None);
+            e.Graph.DrawString($"Oluşturulma: {Clock.Now:dd.MM.yyyy HH:mm}", Theme.Muted, new RectangleF(0, 28, 700, 22), DevExpress.XtraPrinting.BorderSide.None);
         };
         link.CreateDocument();
         system.ExportToPdf(path);
@@ -223,7 +223,7 @@ public static class Ui
         using var dlg = new SaveFileDialog
         {
             Filter = pdf ? "PDF dosyası (*.pdf)|*.pdf" : "Excel dosyası (*.xlsx)|*.xlsx",
-            FileName = $"{baseName}_{DateTime.Now:yyyy-MM-dd}",
+            FileName = $"{baseName}_{Clock.Now:yyyy-MM-dd}",
             Title = pdf ? "PDF olarak kaydet" : "Excel olarak kaydet"
         };
         if (dlg.ShowDialog(owner) != DialogResult.OK) return;

@@ -50,10 +50,10 @@ public class TicketSearchView : XtraUserControl
         Theme.Back(this, Theme.Background);
         _from.EditValue = AppServices.Cities.All.First(c => c.Name == "İstanbul").Id;
         _to.EditValue = AppServices.Cities.All.First(c => c.Name == "Antalya").Id;
-        _date.DateTime = DateTime.Today.AddDays(7);
-        _date.Properties.MinValue = DateTime.Today;
-        _returnDate.DateTime = DateTime.Today.AddDays(11);
-        _returnDate.Properties.MinValue = DateTime.Today;
+        _date.DateTime = Clock.Today.AddDays(7);
+        _date.Properties.MinValue = Clock.Today;
+        _returnDate.DateTime = Clock.Today.AddDays(11);
+        _returnDate.Properties.MinValue = Clock.Today;
         // Gidiş tarihi dönüşü geçerse dönüş, gidişten 3 gün sonraya kayar
         _date.EditValueChanged += (_, _) => { if (_returnDate.DateTime.Date < _date.DateTime.Date) _returnDate.DateTime = _date.DateTime.AddDays(3); };
         _people.Properties.MinValue = 1; _people.Properties.MaxValue = 9; _people.Properties.IsFloatValue = false; _people.Value = 1;
@@ -282,7 +282,7 @@ public class TicketSearchView : XtraUserControl
     }
 
     /// <summary>Sefer çıkmadığında nedenini türe göre açıklar.</summary>
-    private string NoTripText(City from, City to) => (_date.DateTime.Date == DateTime.Today ? "Kalkmış seferler listelenmez. " : "") + _mode switch
+    private string NoTripText(City from, City to) => (_date.DateTime.Date == Clock.Today ? "Kalkmış seferler listelenmez. " : "") + _mode switch
     {
         "Uçak" => $"{from.Name} → {to.Name} için bu tarihte uçuş bulunamadı.\nUçak, havalimanı olan ve aralarında 250 km'den fazla mesafe bulunan şehirler arasında var.",
         "Otobüs" => $"{from.Name} → {to.Name} için otobüs seferi yok.\nOtobüs yalnızca yurt içinde, 1.600 km'den kısa güzergâhlarda var. Yurt dışı için uçağı dene.",
@@ -348,9 +348,9 @@ public class HotelSearchView : XtraUserControl
         Dock = DockStyle.Fill;
         Theme.Back(this, Theme.Background);
         _city.EditValue = AppServices.Cities.All.First(c => c.Name == "Kapadokya").Id;
-        _in.DateTime = DateTime.Today.AddDays(7);
-        _out.DateTime = DateTime.Today.AddDays(10);
-        _in.Properties.MinValue = DateTime.Today;
+        _in.DateTime = Clock.Today.AddDays(7);
+        _out.DateTime = Clock.Today.AddDays(10);
+        _in.Properties.MinValue = Clock.Today;
         _in.EditValueChanged += (_, _) => { if (_out.DateTime <= _in.DateTime) _out.DateTime = _in.DateTime.AddDays(1); };
         _people.Properties.MinValue = 1; _people.Properties.MaxValue = 9; _people.Properties.IsFloatValue = false; _people.Value = 2;
         var search = Ui.Button("🔍  Otel Ara", (_, _) => Search(), true);

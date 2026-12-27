@@ -40,7 +40,7 @@ public class MyTripsView : AccountViewBase
     /// <summary>Kalan süreyi okunur yazar: Bugün, Yarın, 5 gün sonra.</summary>
     public static string Countdown(DateTime start)
     {
-        var days = (start.Date - DateTime.Today).Days;
+        var days = (start.Date - Clock.Today).Days;
         return days <= 0 ? "Bugün" : days == 1 ? "Yarın" : $"{days} gün sonra";
     }
 

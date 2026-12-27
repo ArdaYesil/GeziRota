@@ -322,7 +322,7 @@ public class CheckoutView : XtraUserControl
 
     private void CompleteExpiry()
     {
-        _expiryText = CardValidator.CompleteExpiry(_expiryText, DateTime.Today);
+        _expiryText = CardValidator.CompleteExpiry(_expiryText, Clock.Today);
         SetText(_expiry, _expiryText);
         UpdatePreview();
     }

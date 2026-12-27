@@ -1,5 +1,5 @@
 using System.Globalization;
-using Microsoft.Data.Sqlite;
+using System.Data.Common;
 
 namespace GeziRota.Data;
 
@@ -12,7 +12,7 @@ public abstract class RepositoryBase
     /// <summary>Repository'nin asıl çalıştığı tablo.</summary>
     protected abstract string TableName { get; }
 
-    protected static SqliteConnection Open() => Database.Open();
+    protected static DbConnection Open() => Database.Open();
 
     /// <summary>Tablodaki kayıt sayısı (alt sınıfın tablosuna göre çalışır).</summary>
     public virtual int Count()
@@ -23,13 +23,17 @@ public abstract class RepositoryBase
         return Convert.ToInt32(cmd.ExecuteScalar());
     }
 
-    /// <summary>Parametreli komut oluşturur: ("$ad", değer) çiftleri. null değerler DBNull olur.</summary>
-    protected static SqliteCommand Command(SqliteConnection con, string sql, params (string name, object? value)[] parameters)
+    /// <summary>Parametreli komut oluşturur: ("@ad", değer) çiftleri. null değerler DBNull olur.</summary>
+    protected static DbCommand Command(DbConnection con, string sql, params (string name, object? value)[] parameters)
     {
         var cmd = con.CreateCommand();
         cmd.CommandText = sql;
         foreach (var (name, value) in parameters)
-            cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        {
+            var p = cmd.CreateParameter();
+            (p.ParameterName, p.Value) = (name, value ?? DBNull.Value);
+            cmd.Parameters.Add(p);
+        }
         return cmd;
     }
 

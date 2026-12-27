@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using GeziRota.Models;
-using Microsoft.Data.Sqlite;
+using System.Data.Common;
 
 namespace GeziRota.Data;
 
@@ -12,13 +12,13 @@ namespace GeziRota.Data;
 /// </summary>
 internal static class RealPlaceImporter
 {
-    public static void ImportMissing(SqliteConnection con)
+    public static void ImportMissing(DbConnection con)
     {
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("GeziRota.osm.json")
             ?? throw new InvalidOperationException("osm.json uygulamanın içinde bulunamadı.");
         using var doc = JsonDocument.Parse(stream);
 
-        using var tx = con.BeginTransaction();
+        using var tx = Database.BeginWrite(con);
         var cities = new Dictionary<string, City>();
         using (var cmd = con.CreateCommand())
         {
@@ -27,18 +27,20 @@ internal static class RealPlaceImporter
             cmd.CommandText = """
                 SELECT Id, Name, Country FROM Cities c
                 WHERE NOT EXISTS (SELECT 1 FROM Places p WHERE p.CityId = c.Id)
-                  AND NOT EXISTS (SELECT 1 FROM Hotels h WHERE h.CityId = c.Id AND h.Source = $real)
+                  AND NOT EXISTS (SELECT 1 FROM Hotels h WHERE h.CityId = c.Id AND h.Source = @real)
                 """;
-            cmd.Parameters.AddWithValue("$real", Hotel.RealSource);
+            var real = cmd.CreateParameter();
+            (real.ParameterName, real.Value) = ("@real", Hotel.RealSource);
+            cmd.Parameters.Add(real);
             using var r = cmd.ExecuteReader();
             while (r.Read()) cities[r.GetString(1)] = new City { Id = r.GetInt32(0), Name = r.GetString(1), Country = r.GetString(2) };
         }
 
         using var hotel = Insert(con, tx,
-            "INSERT INTO Hotels(CityId,Name,Stars,PricePerNight,Rating,Features,Source,Lat,Lon) VALUES($c,$n,$s,$p,0,$f,$src,$lat,$lon)",
-            "$c", "$n", "$s", "$p", "$f", "$src", "$lat", "$lon");
+            "INSERT INTO Hotels(CityId,Name,Stars,PricePerNight,Rating,Features,Source,Lat,Lon) VALUES(@c,@n,@s,@p,0,@f,@src,@lat,@lon)",
+            "@c", "@n", "@s", "@p", "@f", "@src", "@lat", "@lon");
         using var place = Insert(con, tx,
-            "INSERT INTO Places(CityId,Name,Kind,Lat,Lon,Wiki) VALUES($c,$n,$k,$lat,$lon,$w)", "$c", "$n", "$k", "$lat", "$lon", "$w");
+            "INSERT INTO Places(CityId,Name,Kind,Lat,Lon,Wiki) VALUES(@c,@n,@k,@lat,@lon,@w)", "@c", "@n", "@k", "@lat", "@lon", "@w");
 
         foreach (var entry in doc.RootElement.EnumerateObject())
         {
@@ -58,16 +60,16 @@ internal static class RealPlaceImporter
     }
 
     /// <summary>Vikipedi başlığı eklenmeden önce aktarılmış yerleri tamamlar.</summary>
-    private static void FillWikiTitles(SqliteConnection con, SqliteTransaction tx, JsonDocument doc)
+    private static void FillWikiTitles(DbConnection con, DbTransaction tx, JsonDocument doc)
     {
         using (var check = con.CreateCommand())
         {
             check.Transaction = tx;
-            check.CommandText = "SELECT EXISTS(SELECT 1 FROM Places WHERE Wiki IS NULL)";
+            check.CommandText = "SELECT COUNT(*) FROM Places WHERE Wiki IS NULL";
             if (Convert.ToInt32(check.ExecuteScalar()) == 0) return;
         }
         using var update = Insert(con, tx,
-            "UPDATE Places SET Wiki=$w WHERE Wiki IS NULL AND Name=$n AND CityId=(SELECT Id FROM Cities WHERE Name=$c)", "$w", "$n", "$c");
+            "UPDATE Places SET Wiki=@w WHERE Wiki IS NULL AND Name=@n AND CityId=(SELECT Id FROM Cities WHERE Name=@c)", "@w", "@n", "@c");
         foreach (var entry in doc.RootElement.EnumerateObject())
             foreach (var p in entry.Value.GetProperty("places").EnumerateArray())
                 Run(update, p[4].GetString()!, p[0].GetString()!, entry.Name);
@@ -77,16 +79,21 @@ internal static class RealPlaceImporter
         rest.ExecuteNonQuery();
     }
 
-    private static SqliteCommand Insert(SqliteConnection con, SqliteTransaction tx, string sql, params string[] names)
+    private static DbCommand Insert(DbConnection con, DbTransaction tx, string sql, params string[] names)
     {
         var cmd = con.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = sql;
-        foreach (var n in names) cmd.Parameters.Add(new SqliteParameter { ParameterName = n });
+        foreach (var n in names)
+        {
+            var p = cmd.CreateParameter();
+            p.ParameterName = n;
+            cmd.Parameters.Add(p);
+        }
         return cmd;
     }
 
-    private static void Run(SqliteCommand cmd, params object[] values)
+    private static void Run(DbCommand cmd, params object[] values)
     {
         for (var i = 0; i < values.Length; i++) cmd.Parameters[i].Value = values[i];
         cmd.ExecuteNonQuery();

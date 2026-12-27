@@ -21,10 +21,10 @@ public class MainForm : XtraForm
     private AccordionControlElement? _adminGroup;
 
     /// <summary>Yalnızca giriş yapmış kullanıcıya açık sayfalar.</summary>
-    private static readonly string[] AccountKeys = ["account", "mytrips", "bookings", "plans", "admin", "mail", "checkout"];
+    private static readonly string[] AccountKeys = ["account", "mytrips", "bookings", "plans", "admin", "mail", "database", "checkout"];
 
     /// <summary>Yalnızca admine açık sayfalar.</summary>
-    private static readonly string[] AdminKeys = ["admin", "mail"];
+    private static readonly string[] AdminKeys = ["admin", "mail", "database"];
     private string? _currentKey;
     private const string LoginKey = "login";
     private string _returnKey = "discover";
@@ -68,6 +68,7 @@ public class MainForm : XtraForm
         }));
 
         yonetim.Elements.Add(NavItem("E-posta Ayarları", "mail", () => new MailSettingsView(), Icons.Mail));
+        yonetim.Elements.Add(NavItem("Veritabanı", "database", () => new DatabaseView(), Icons.Database));
 
         _menu.Elements.AddRange([gezi, yonetim, misafir, hesap]);
         _menu.AllowItemSelection = true;
@@ -272,6 +273,7 @@ public class MainForm : XtraForm
 
     private void Show(string key)
     {
+        if (AdminKeys.Contains(key) && !AppServices.Admin.IsAdmin) key = "discover";
         if (!_views.TryGetValue(key, out var view))
         {
             Cursor = Cursors.WaitCursor;

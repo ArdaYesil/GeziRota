@@ -19,8 +19,8 @@ public sealed class CityRepository : RepositoryBase, ICityRepository
         using var con = Open();
         using var cmd = Command(con, """
             SELECT Id,Name,Country,Region,Lat,Lon,HasAirport,HasTrain,Tags,BestSeason,Description,Attractions
-            FROM Cities ORDER BY Country <> 'Türkiye', Name
-            """);
+            FROM Cities ORDER BY CASE WHEN Country = @home THEN 0 ELSE 1 END, Name
+            """, ("@home", "Türkiye"));
         using var r = cmd.ExecuteReader();
         var list = new List<City>();
         while (r.Read())

@@ -21,14 +21,19 @@ public sealed class EmailCodes(TimeProvider? clock = null)
     }
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    // Web sitesinde istekler aynı anda gelebildiği için sözlüklere yalnızca bu kilitle erişilir
+    private readonly Lock _gate = new();
     private readonly Dictionary<(CodePurpose, string), Entry> _codes = [];
     private readonly Dictionary<string, List<DateTimeOffset>> _sent = [];
 
     private static string Key(string email) => email.Trim().ToLowerInvariant();
 
     /// <summary>Kullanıcının elinde, en az 2 dakika daha geçerli bir kod var mı?</summary>
-    public bool IsPending(CodePurpose purpose, string email) =>
-        _codes.TryGetValue((purpose, Key(email)), out var e) && _clock.GetUtcNow() - e.SentAt < Lifetime - TimeSpan.FromMinutes(2);
+    public bool IsPending(CodePurpose purpose, string email)
+    {
+        lock (_gate)
+            return _codes.TryGetValue((purpose, Key(email)), out var e) && _clock.GetUtcNow() - e.SentAt < Lifetime - TimeSpan.FromMinutes(2);
+    }
 
     private int WaitSeconds(CodePurpose purpose, string email) =>
         _codes.TryGetValue((purpose, Key(email)), out var e)
@@ -38,6 +43,7 @@ public sealed class EmailCodes(TimeProvider? clock = null)
     public string? Create(CodePurpose purpose, string email, out string error)
     {
         error = "";
+        using var _ = _gate.EnterScope();
         var now = _clock.GetUtcNow();
         if (WaitSeconds(purpose, email) is > 0 and var wait) { error = $"Yeni kod istemek için {wait} saniye bekle."; return null; }
 
@@ -54,6 +60,7 @@ public sealed class EmailCodes(TimeProvider? clock = null)
     /// <summary>E-posta gönderilemediyse kodu geri alır; kullanıcı beklemeden yeniden deneyebilir.</summary>
     public void Cancel(CodePurpose purpose, string email)
     {
+        using var _ = _gate.EnterScope();
         _codes.Remove((purpose, Key(email)));
         if (_sent.TryGetValue(Key(email), out var times) && times.Count > 0) times.RemoveAt(times.Count - 1);
     }
@@ -61,6 +68,7 @@ public sealed class EmailCodes(TimeProvider? clock = null)
     /// <summary>Kod doğruysa true döner ve kodu siler (ikinci kez kullanılamaz).</summary>
     public bool Verify(CodePurpose purpose, string email, string? code)
     {
+        using var _ = _gate.EnterScope();
         var key = (purpose, Key(email));
         if (!_codes.TryGetValue(key, out var entry)) return false;
         if (_clock.GetUtcNow() - entry.SentAt > Lifetime) { _codes.Remove(key); return false; }

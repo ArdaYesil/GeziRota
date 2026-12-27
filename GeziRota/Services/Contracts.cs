@@ -20,6 +20,9 @@ public interface ITripRepository
 {
     List<Trip> Search(int fromId, int toId, DateTime day, string? type = null);
 
+    /// <summary>Tek sefer (iptal edilmiş olabilir); yoksa null.</summary>
+    Trip? GetById(int id);
+
     /// <summary>Son aramada gerçek uçuş ya da otobüs verisi alınamadıysa nedeni; sorun yoksa null.</summary>
     string? LastNotice { get; }
 
@@ -122,6 +125,7 @@ public interface IUserRepository
     bool EmailExists(string email, int? exceptUserId = null);
     void Add(string fullName, string email, PasswordHash password, EmailState state = EmailState.Unverified);
     (User user, PasswordHash password)? FindByEmail(string email);
+    User? FindById(int userId);
     PasswordHash? GetPassword(int userId);
     void UpdateProfile(int userId, string fullName, string email, EmailState state);
     void UpdatePassword(int userId, PasswordHash password);
@@ -213,6 +217,11 @@ public interface IAdminService
     void SaveApiKeys(string? gemini, string? flight, string? bus);
     /// <summary>Kodları gönderecek Gmail hesabını kaydeder; şifre null ise değişmez, adres boşsa hesap kaldırılır.</summary>
     void SaveMailAccount(string address, string? appPassword);
+    /// <summary>Online veritabanına bağlanır ve ayarı kaydeder; veritabanı boşsa bu bilgisayardaki kayıtları aktarır. Yeni veritabanı sonraki açılışta kullanılır.</summary>
+    /// <returns>Aktarılan kayıt sayısı; online veritabanında zaten kayıt varsa null.</returns>
+    Task<int?> ConnectDatabaseAsync(string connectionString);
+    /// <summary>Sonraki açılışta bu bilgisayardaki veritabanı dosyasına döner.</summary>
+    void DisconnectDatabase();
     /// <summary>Gönderen hesabın kendisine deneme e-postası gönderir ve adresi döndürür.</summary>
     Task<string> SendTestMailAsync();
 }

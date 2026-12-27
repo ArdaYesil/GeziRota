@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using GeziRota.Data;
 using GeziRota.Models;
 
 namespace GeziRota.Services;
@@ -135,6 +136,22 @@ public sealed class AdminService(IAuthService auth, ITripRepository trips, IBook
         }
         (s.MailAddress, s.MailPassword) = (address, password);
         s.Save();
+    }
+
+    public async Task<int?> ConnectDatabaseAsync(string connectionString)
+    {
+        RequireAdmin();
+        var copied = await Task.Run(() => Database.MoveTo(connectionString));
+        AppSettings.Current.DatabaseConnection = connectionString.Trim();
+        AppSettings.Current.Save();
+        return copied;
+    }
+
+    public void DisconnectDatabase()
+    {
+        RequireAdmin();
+        AppSettings.Current.DatabaseConnection = "";
+        AppSettings.Current.Save();
     }
 
     public async Task<string> SendTestMailAsync()

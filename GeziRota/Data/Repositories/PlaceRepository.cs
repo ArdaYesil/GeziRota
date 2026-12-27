@@ -11,7 +11,7 @@ public sealed class PlaceRepository : RepositoryBase, IPlaceRepository
     public List<Place> GetByCity(int cityId)
     {
         using var con = Open();
-        using var cmd = Command(con, "SELECT Id,CityId,Name,Kind,Lat,Lon,IFNULL(Wiki,'') FROM Places WHERE CityId = $c ORDER BY Id", ("$c", cityId));
+        using var cmd = Command(con, "SELECT Id,CityId,Name,Kind,Lat,Lon,COALESCE(Wiki,'') FROM Places WHERE CityId = @c ORDER BY Id", ("@c", cityId));
         using var r = cmd.ExecuteReader();
         var list = new List<Place>();
         while (r.Read())

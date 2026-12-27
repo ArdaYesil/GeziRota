@@ -1,8 +1,14 @@
+using System.Data.Common;
+using GeziRota.Services;
+using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
 
 namespace GeziRota.Data;
 
-/// <summary>SQLite veritabanının yeri, şeması ve ilk verileri.</summary>
+/// <summary>
+/// Veritabanının yeri, şeması ve ilk verileri. Admin bir bağlantı bilgisi girdiyse online SQL Server (<see cref="SqlServer"/>),
+/// girmediyse bu bilgisayardaki SQLite dosyası kullanılır. Seçim uygulama açılırken yapılır, çalışırken değişmez.
+/// </summary>
 public static class Database
 {
     public static string AppFolder { get; } =
@@ -12,7 +18,48 @@ public static class Database
 
     private static string ConnectionString => new SqliteConnectionStringBuilder { DataSource = DbPath, ForeignKeys = true }.ToString();
 
-    public static SqliteConnection Open()
+    /// <summary>Online veritabanının bağlantı bilgisi: önce BILETROTA_DB ortam değişkeni (sunucuda), sonra kayıtlı ayar; boşsa yerel dosya.</summary>
+    private static string? _server;
+    private static string Server => _server ??=
+        Environment.GetEnvironmentVariable("BILETROTA_DB") is { Length: > 0 } env ? SqlServer.Normalize(env, overInternet: false)
+        : AppSettings.Current.DatabaseConnection is { Length: > 0 } text ? SqlServer.Normalize(text) : "";
+
+    /// <summary>Bağlantı bilgisi sunucunun ortam değişkeninde tanımlı mı?</summary>
+    public static bool HasServerSetting => Environment.GetEnvironmentVariable("BILETROTA_DB") is { Length: > 0 };
+
+    public static bool IsOnline => Server.Length > 0;
+
+    /// <summary>Online veritabanına ulaşılamadığında bu açılış için yerel dosyaya döner; kayıtlı ayarı değiştirmez.</summary>
+    public static void UseLocal() => _server = "";
+
+    public static DbConnection Open() => IsOnline ? SqlServer.Open(Server) : OpenLocal();
+
+    /// <summary>Yazma işlemi başlatır; iki veritabanında da aynı anda yalnızca bir yazma işlemi çalışır.</summary>
+    public static DbTransaction BeginWrite(DbConnection con) => con is SqlConnection server ? SqlServer.BeginWrite(server) : con.BeginTransaction();
+
+    /// <summary>Sonuç sayısını sınırlayan SQL eki (ORDER BY'dan sonra yazılır).</summary>
+    public static string Limit(int rows) => IsOnline ? $"OFFSET 0 ROWS FETCH NEXT {rows} ROWS ONLY" : $"LIMIT {rows}";
+
+    /// <summary>Kayıtlı seferlerin hangi fiyat tahmini sürümüyle hazırlandığını okuyan ve yazan SQL.</summary>
+    public static string ReadFareVersion => IsOnline ? "SELECT FareVersion FROM AppInfo" : "PRAGMA user_version";
+    public static string WriteFareVersion(int version) => IsOnline ? $"UPDATE AppInfo SET FareVersion = {version}" : $"PRAGMA user_version = {version}";
+
+    /// <summary>
+    /// Online veritabanını dener; boşsa bu bilgisayardaki kayıtları ona aktarır. Yerel dosya olduğu gibi kalır.
+    /// </summary>
+    /// <returns>Aktarılan kayıt sayısı; online veritabanında zaten kayıt varsa null.</returns>
+    public static int? MoveTo(string connectionString)
+    {
+        using var server = SqlServer.Open(SqlServer.Normalize(connectionString));
+        using var local = OpenLocal();
+        return SqlServer.CopyFrom(local, server);
+    }
+
+    /// <summary>Veritabanı hatasının kullanıcıya gösterilecek açıklaması.</summary>
+    public static string Explain(DbException ex) => ex is SqlException ? SqlServer.Explain(ex)
+        : "Veritabanı şu an kullanılamıyor. Birazdan yeniden dene.";
+
+    private static SqliteConnection OpenLocal()
     {
         var con = new SqliteConnection(ConnectionString);
         con.Open();
@@ -21,8 +68,20 @@ public static class Database
 
     public static void Initialize()
     {
+        if (IsOnline)
+        {
+            using var server = SqlServer.Open(Server);
+            SqlServer.CreateTables(server);
+            using var filled = server.CreateCommand();
+            filled.CommandText = "SELECT COUNT(*) FROM Cities";
+            if (Convert.ToInt32(filled.ExecuteScalar()) == 0)
+                throw new InvalidOperationException("Online veritabanı boş. Verinin masaüstü uygulamasındaki Veritabanı sayfasından aktarılması gerekir.");
+            RealPlaceImporter.ImportMissing(server);
+            return;
+        }
+
         Directory.CreateDirectory(AppFolder);
-        using var con = Open();
+        using var con = OpenLocal();
         Exec(con, """
             CREATE TABLE IF NOT EXISTS Users(
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -138,32 +197,32 @@ public static class Database
             cmd.Transaction = tx;
             cmd.CommandText = """
                 INSERT INTO Cities(Name,Country,Region,Lat,Lon,HasAirport,HasTrain,Tags,BestSeason,Description,Attractions)
-                VALUES($n,$c,$r,$lat,$lon,$a,$t,$tags,$s,$d,$at); SELECT last_insert_rowid();
+                VALUES(@n,@c,@r,@lat,@lon,@a,@t,@tags,@s,@d,@at); SELECT last_insert_rowid();
                 """;
-            cmd.Parameters.AddWithValue("$n", c.Name);
-            cmd.Parameters.AddWithValue("$c", c.Country);
-            cmd.Parameters.AddWithValue("$r", c.Region);
-            cmd.Parameters.AddWithValue("$lat", c.Lat);
-            cmd.Parameters.AddWithValue("$lon", c.Lon);
-            cmd.Parameters.AddWithValue("$a", c.HasAirport ? 1 : 0);
-            cmd.Parameters.AddWithValue("$t", c.HasTrain ? 1 : 0);
-            cmd.Parameters.AddWithValue("$tags", c.Tags);
-            cmd.Parameters.AddWithValue("$s", c.BestSeason);
-            cmd.Parameters.AddWithValue("$d", c.Description);
-            cmd.Parameters.AddWithValue("$at", c.Attractions);
+            cmd.Parameters.AddWithValue("@n", c.Name);
+            cmd.Parameters.AddWithValue("@c", c.Country);
+            cmd.Parameters.AddWithValue("@r", c.Region);
+            cmd.Parameters.AddWithValue("@lat", c.Lat);
+            cmd.Parameters.AddWithValue("@lon", c.Lon);
+            cmd.Parameters.AddWithValue("@a", c.HasAirport ? 1 : 0);
+            cmd.Parameters.AddWithValue("@t", c.HasTrain ? 1 : 0);
+            cmd.Parameters.AddWithValue("@tags", c.Tags);
+            cmd.Parameters.AddWithValue("@s", c.BestSeason);
+            cmd.Parameters.AddWithValue("@d", c.Description);
+            cmd.Parameters.AddWithValue("@at", c.Attractions);
             c.Id = Convert.ToInt32(cmd.ExecuteScalar());
 
             foreach (var h in SeedData.HotelsFor(c))
             {
                 using var hc = con.CreateCommand();
                 hc.Transaction = tx;
-                hc.CommandText = "INSERT INTO Hotels(CityId,Name,Stars,PricePerNight,Rating,Features) VALUES($c,$n,$s,$p,$r,$f)";
-                hc.Parameters.AddWithValue("$c", c.Id);
-                hc.Parameters.AddWithValue("$n", h.Name);
-                hc.Parameters.AddWithValue("$s", h.Stars);
-                hc.Parameters.AddWithValue("$p", (double)h.PricePerNight);
-                hc.Parameters.AddWithValue("$r", h.Rating);
-                hc.Parameters.AddWithValue("$f", h.Features);
+                hc.CommandText = "INSERT INTO Hotels(CityId,Name,Stars,PricePerNight,Rating,Features) VALUES(@c,@n,@s,@p,@r,@f)";
+                hc.Parameters.AddWithValue("@c", c.Id);
+                hc.Parameters.AddWithValue("@n", h.Name);
+                hc.Parameters.AddWithValue("@s", h.Stars);
+                hc.Parameters.AddWithValue("@p", (double)h.PricePerNight);
+                hc.Parameters.AddWithValue("@r", h.Rating);
+                hc.Parameters.AddWithValue("@f", h.Features);
                 hc.ExecuteNonQuery();
             }
         }
