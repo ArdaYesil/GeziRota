@@ -1,0 +1,19 @@
+@page "/planlarim"
+@model PlanlarimModel
+@{ ViewData["Title"] = "Gezi planlarım"; }
+<div class="wrap block narrow"><h1>Gezi planlarım</h1>
+<partial name="_Error" model="Model.Error" />
+@if (Model.Plans.Count == 0) { <div class="empty"><p>Kayıtlı planın yok. Keşfet'ten öneri alıp planı kaydedebilirsin.</p><a class="btn" href="/kesfet">Keşfet'e git</a></div> }
+@foreach (var p in Model.Plans)
+{
+    <details class="ticket plan" open="@(p.Id == Model.EditId)">
+        <summary><b>@p.Title</b><small>@p.CityName, @p.StartDate.ToString("d MMM") - @p.EndDate.ToString("d MMM yyyy")</small></summary>
+        <form method="post"><input type="hidden" name="id" value="@p.Id">
+            <label class="f">Başlık<input name="title" value="@p.Title" maxlength="120" required></label>
+            <div class="fields"><label class="f">Gidiş<input type="date" name="start" value="@Ui.Iso(p.StartDate)" required></label><label class="f">Dönüş<input type="date" name="end" value="@Ui.Iso(p.EndDate)" required></label></div>
+            <label class="f">Plan<textarea name="text" rows="14" maxlength="20000" required>@p.PlanText</textarea></label>
+            <div class="row between"><button class="btn">Değişiklikleri kaydet</button><button class="linkish bad-text" asp-page-handler="Sil" formnovalidate data-confirm="“@p.Title” planı silinsin mi? Bu işlem geri alınamaz.">Planı sil</button></div>
+        </form>
+    </details>
+}
+</div>

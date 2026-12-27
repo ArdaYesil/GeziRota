@@ -1,0 +1,83 @@
+@page "/bilet"
+@model BiletModel
+@{
+    var q = Model.Search;
+    ViewData["Title"] = q.Type + " bileti";
+    var (from, to) = (AppServices.Cities.GetById(q.From)!, AppServices.Cities.GetById(q.To)!);
+}
+<div class="band"><div class="wrap"><h1>@q.Type bileti</h1><partial name="_TripSearch" model="q" /></div></div>
+<div class="wrap block results">
+@if (!Model.Searched)
+{
+    <p class="empty">Şehirleri ve tarihi seçip <b>Bilet ara</b> düğmesine bas.</p>
+}
+else if (Model.Error != null)
+{
+    <p class="note bad" role="alert">@Model.Error</p>
+}
+else
+{
+    @if (Model.Notice != null) { <p class="note warn">@Model.Notice</p> }
+    var pair = q.RoundTrip && Model.Outbound.Count > 0 && Model.Inbound.Count > 0;
+    <form action="/satin-al" method="get" data-pair="@(pair ? "1" : "0")">
+        <input type="hidden" name="kisi" value="@q.People">
+        <div class="@(q.RoundTrip ? "legs two" : "legs")">
+            @foreach (var (name, title, day, trips) in Model.Legs)
+            {
+                <section class="leg">
+                    <div class="leg-head">
+                        <h2>@title</h2>
+                        <p>@day.ToString("d MMMM yyyy, dddd")@(trips.Count > 0 ? $", {trips.Count} sefer" : "")</p>
+                        @if (!q.RoundTrip)
+                        {
+                            <div class="tools">
+                                @if (day > Clock.Today) { <a class="chip" href="@q.Link(date: day.AddDays(-1))">Önceki gün</a> }
+                                @if (day < Dates.Max) { <a class="chip" href="@q.Link(date: day.AddDays(1))">Sonraki gün</a> }
+                            </div>
+                        }
+                        <div class="tools" role="group" aria-label="Sıralama">
+                            @foreach (var (key, label) in new[] { ("saat", "Saate göre"), ("fiyat", "En ucuz"), ("sure", "En kısa") })
+                            {
+                                <a class="chip" href="@q.Link(sort: key)" aria-current="@(q.Sort == key ? "true" : "false")">@label</a>
+                            }
+                        </div>
+                    </div>
+                    @if (trips.Count == 0)
+                    {
+                        <div class="empty"><p>Bu gün için @q.Type.ToLower() seferi yok.</p>
+                            <div class="tools">@foreach (var m in Ui.Modes.Where(m => m != q.Type)) { <a class="chip" href="@q.Link(type: m)">@m seferlerine bak</a> }</div></div>
+                    }
+                    @foreach (var t in trips)
+                    {
+                        var full = t.FreeSeats < q.People;
+                        <article class="ticket trip @(full ? "full" : "")">
+                            <div class="t-main">
+                                <div class="t-co"><span class="t-icon">@Ui.Icon(Ui.ModeIcon(t.Type))</span><span><b>@t.Company</b><small>@t.Code</small></span></div>
+                                <div class="t-route">
+                                    <span class="t-time">@t.DepartTime.ToString("HH:mm")<small>@t.FromCity</small></span>
+                                    <span class="t-line"><small>@t.Duration</small><i></i></span>
+                                    <span class="t-time">@t.ArriveTime.ToString("HH:mm")<sup>@Ui.NextDay(t.DepartTime, t.ArriveTime)</sup><small>@t.ToCity</small></span>
+                                </div>
+                                <div class="t-meta"><span class="tag @(t.IsReal ? "real" : "")">@(t.IsReal ? t.Source + " verisi" : "Örnek sefer")</span><span>@(full ? "Yeterli yer yok" : t.FreeSeats <= 10 ? $"Son {t.FreeSeats} koltuk" : $"{t.FreeSeats} boş koltuk")</span></div>
+                            </div>
+                            <div class="t-stub">
+                                <b class="price">@Ui.Money(t.Price)</b><small>kişi başı</small>
+                                @if (full) { }
+                                else if (pair)
+                                {
+                                    <label class="btn small pick"><input type="radio" name="@name" value="@t.Id" required data-price="@Ui.Num((double)t.Price)" data-from="@t.DepartTime.ToString("s")" data-to="@t.ArriveTime.ToString("s")" data-name="@t.Company @t.DepartTime.ToString("d MMM HH:mm")"><span>Seç</span></label>
+                                }
+                                else { <a class="btn small" href="@Cart.Url(name == "gidis" ? t : null, name == "donus" ? t : null, null, default, default, q.People)">Satın al</a> }
+                            </div>
+                        </article>
+                    }
+                </section>
+            }
+        </div>
+        @if (pair)
+        {
+            <div class="pairbar" role="status"><p>Bir gidiş ve bir dönüş seferi seç.</p><button class="btn" disabled>Birlikte satın al</button></div>
+        }
+    </form>
+}
+</div>

@@ -1,0 +1,67 @@
+@page "/kesfet"
+@model KesfetModel
+@{ ViewData["Title"] = "Keşfet"; }
+<div class="band"><div class="wrap"><h1>Nereye gitsem?</h1>
+    <form class="ticket search" method="post" data-stay>
+        <div class="fields">
+            <label class="f city">Nereden<select name="From"><partial name="_Cities" model="Model.From" /></select></label>
+            <label class="f">Gidiş<input type="date" name="Start" value="@Ui.Iso(Model.Start)" min="@Ui.Iso(Clock.Today)" max="@Ui.Iso(Dates.Max)" required></label>
+            <label class="f">Dönüş<input type="date" name="End" value="@Ui.Iso(Model.End)" min="@Ui.Iso(Clock.Today.AddDays(1))" required></label>
+            <label class="f num">Kişi<input type="number" name="People" min="1" max="9" value="@Model.People" required></label>
+            <label class="f">Toplam bütçe (₺)<input type="number" name="Budget" min="0" max="10000000" step="500" value="@Model.Budget" placeholder="Fark etmez"></label>
+        </div>
+        <fieldset class="interests"><legend>Neleri seversin?</legend>
+            @foreach (var (key, label) in Ui.Interests) { <label class="chip"><input type="checkbox" name="Interests" value="@key" checked="@Model.Interests.Contains(key)"><span>@label</span></label> }
+        </fieldset>
+        <div class="fields">
+            <label class="f wide">Aklındaki tatil (isteğe bağlı)<input type="text" name="Note" maxlength="300" value="@Model.Note" placeholder="Kalabalıktan uzak, yürüyüş yapabileceğim bir yer"></label>
+            <label class="check"><input type="checkbox" name="Domestic" value="true" checked="@Model.Domestic"> Sadece yurt içi</label>
+        </div>
+        @if (Model.Error != null) { <p class="note bad" role="alert">@Model.Error</p> }
+        <div class="row"><button class="btn go" data-busy="Öneriler hazırlanıyor…">Üç yer öner</button><button class="btn ghost" name="Surprise" value="true" data-busy="Seçiliyor…">Bana sürpriz yap</button></div>
+    </form>
+</div></div>
+@if (Model.Result is { } r && Model.Selected is { } sel)
+{
+    var city = sel.City!;
+    <div class="wrap block" id="sonuc">
+        @if (r.Warning != null) { <p class="note warn">@r.Warning</p> }
+        <div class="recs">
+            @foreach (var x in r.List)
+            {
+                <a class="place rec" href="/kesfet?sonuc=@Model.ResultId&yer=@x.CityId#sonuc" aria-current="@(x == sel ? "true" : "false")">
+                    <img src="/sehir/@x.CityId?handler=Foto" alt="" width="330" height="220"><span><b>@x.City!.Display</b><small>@x.Source</small></span></a>
+            }
+        </div>
+        <div class="split">
+            <div>
+                <h2>@sel.Title</h2>
+                <p class="lead">@sel.Reason</p>
+                @if (sel.DailyPlan.Count > 0)
+                {
+                    <h3>Gün gün plan</h3>
+                    <ol class="days">@foreach (var d in sel.DailyPlan) { <li><b>@d.Title</b><ul>@foreach (var a in d.Activities) { <li>@a</li> }</ul></li> }</ol>
+                }
+                @if (sel.EstimatedDailyCost > 0) { <p class="muted">Yol ve otel dışında kişi başı günlük harcama tahmini: @Ui.Money(sel.EstimatedDailyCost)</p> }
+                <form method="post" asp-page-handler="Kaydet" class="row"><input type="hidden" name="sonuc" value="@Model.ResultId"><input type="hidden" name="yer" value="@sel.CityId">
+                    <button class="btn ghost">Planı kaydet</button><a class="btn ghost" href="/sehir/@city.Id">@city.Name sayfasını aç</a></form>
+            </div>
+            <aside class="ticket package">
+                <h2>Bu bileti alırsan burada kalırsın</h2>
+                @if (Model.Out is { } o) { <div class="line"><span>@Ui.Icon(Ui.ModeIcon(o.Type))<span><b>Gidiş: @o.Company</b><small>@o.DepartTime.ToString("d MMM HH:mm") - @o.ArriveTime.ToString("HH:mm")</small></span></span><b>@Ui.Money(o.Price * r.Request.People)</b></div> }
+                else { <p class="muted">Gidiş için doğrudan sefer bulunamadı.</p> }
+                @if (Model.In is { } i) { <div class="line"><span>@Ui.Icon(Ui.ModeIcon(i.Type))<span><b>Dönüş: @i.Company</b><small>@i.DepartTime.ToString("d MMM HH:mm") - @i.ArriveTime.ToString("HH:mm")</small></span></span><b>@Ui.Money(i.Price * r.Request.People)</b></div> }
+                else { <p class="muted">Dönüş için doğrudan sefer bulunamadı.</p> }
+                @if (Model.Stay is { } h) { <div class="line"><span>@Ui.Icon("otel")<span><b>@h.Name</b><small>@h.Nights gece, @Hotel.RoomsFor(r.Request.People) oda</small></span></span><b>@Ui.Money(h.TotalPrice)</b></div> }
+                @if (Model.Total > 0)
+                {
+                    <div class="line sum"><span>Toplam, @r.Request.People kişi</span><b class="price">@Ui.Money(Model.Total)</b></div>
+                    if (r.Request.Budget > 0) { <p class="@(Model.Total <= r.Request.Budget ? "ok-text" : "bad-text")">@(Model.Total <= r.Request.Budget ? $"Bütçenden {Ui.Money(r.Request.Budget - Model.Total)} artıyor." : $"Bütçeni {Ui.Money(Model.Total - r.Request.Budget)} aşıyor.")</p> }
+                    <a class="btn wide" href="@Cart.Url(Model.Out, Model.In, Model.Stay, r.Request.Start, r.Request.End, r.Request.People)">Paketi satın al</a>
+                }
+            </aside>
+        </div>
+        <h3>@city.Name hava durumu</h3>
+        <div data-load="/sehir/@city.Id?handler=Hava&bas=@Ui.Iso(r.Request.Start)&son=@Ui.Iso(r.Request.End)"><p class="muted">Hava durumu yükleniyor…</p></div>
+    </div>
+}

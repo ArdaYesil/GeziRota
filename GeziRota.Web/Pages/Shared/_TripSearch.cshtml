@@ -1,0 +1,22 @@
+@model TripQuery
+<form class="ticket search" action="/bilet" method="get" data-search>
+    <fieldset class="modes"><legend class="sr">Ulaşım türü</legend>
+        @foreach (var m in Ui.Modes)
+        {
+            <label><input type="radio" name="tur" value="@m" checked="@(m == Model.Type)"><span>@Ui.Icon(Ui.ModeIcon(m))@m</span></label>
+        }
+        <a href="/otel">@Ui.Icon("otel")Otel</a>
+    </fieldset>
+    <div class="fields">
+        <label class="f city">Nereden<select name="nereden"><partial name="_Cities" model="Model.From" /></select></label>
+        <button class="swap" type="button" aria-label="Nereden ve nereye şehirlerini değiştir">@Ui.Icon("degis")</button>
+        <label class="f city">Nereye<select name="nereye"><partial name="_Cities" model="Model.To" /></select></label>
+        <label class="f">Gidiş<input type="date" name="tarih" value="@Ui.Iso(Model.Date)" min="@Ui.Iso(Clock.Today)" max="@Ui.Iso(Dates.Max)" required></label>
+        <div class="f ret">
+            <label class="check"><input type="checkbox" name="yon" value="gd" checked="@Model.RoundTrip"> Dönüş de olsun</label>
+            <input type="date" name="donus" aria-label="Dönüş tarihi" value="@Ui.Iso(Model.Return)" min="@Ui.Iso(Clock.Today)" max="@Ui.Iso(Dates.Max)">
+        </div>
+        <label class="f num">Yolcu<input type="number" name="kisi" min="1" max="9" value="@Model.People" required></label>
+        <button class="btn go" data-busy="Aranıyor…">Bilet ara</button>
+    </div>
+</form>

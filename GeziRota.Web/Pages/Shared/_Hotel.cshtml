@@ -1,0 +1,13 @@
+@model (Hotel h, DateTime from, DateTime to, int people)
+@{ var h = Model.h; }
+<article class="ticket hotel">
+    <div class="t-main">
+        <h3>@h.Name</h3>
+        <p class="stars">@if (h.Stars > 0) { <span aria-label="@h.Stars yıldız">@h.StarText</span> } @(h.Rating > 0 ? $"{h.Rating:0.0} puan" : "")</p>
+        <p class="feat">@h.Features</p>
+        <div class="t-meta"><span>@(h.FreeRooms <= 5 ? $"Son {h.FreeRooms} oda" : $"{h.FreeRooms} boş oda")</span>
+        @if (h.Lat is { } lat && h.Lon is { } lon) { <a href="https://www.openstreetmap.org/?mlat=@Ui.Num(lat)&mlon=@Ui.Num(lon)#map=17/@Ui.Num(lat)/@Ui.Num(lon)" target="_blank" rel="noopener">@Ui.Icon("konum")Haritada gör</a> }</div>
+    </div>
+    <div class="t-stub"><b class="price">@Ui.Money(h.TotalPrice)</b><small>@h.Nights gece toplam</small><small>gecelik @Ui.Money(h.PricePerNight)</small>
+        <a class="btn small" href="@Cart.Url(null, null, h, Model.from, Model.to, Model.people)">Rezerve et</a></div>
+</article>

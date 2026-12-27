@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <Product>BiletRota</Product>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Site Windows'ta çalışır: bu bilgisayarda anahtarlar masaüstüyle ortak dosyada DPAPI ile şifreli durur -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <!-- Sunucuda IIS içinde, dotnet ile başlar -->
+    <AspNetCoreHostingModel>InProcess</AspNetCoreHostingModel>
+    <!-- Sunucuda bellek sınırlı (256 MB) -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <SatelliteResourceLanguages>tr;en</SatelliteResourceLanguages>
+    <RootNamespace>GeziRota.Web</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDefaultContentItems>true</EnableDefaultContentItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Modeller, veri erişimi ve servisler masaüstü uygulamasıyla aynı dosyalardır; kural iki yerde yazılmaz -->
+    <Compile Include="..\GeziRota\Models\**\*.cs" LinkBase="Ortak\Models" />
+    <Compile Include="..\GeziRota\Data\**\*.cs" LinkBase="Ortak\Data" />
+    <Compile Include="..\GeziRota\Services\**\*.cs" LinkBase="Ortak\Services" />
+    <EmbeddedResource Include="..\GeziRota\Data\osm.json" LogicalName="GeziRota.osm.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Markdig" Version="1.6.0" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <!-- SqlClient'ın getirdiği 10.0.15 sürümünde güvenlik açığı var -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="10.5.1" />
+  </ItemGroup>
+
+</Project>

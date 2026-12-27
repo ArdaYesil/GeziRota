@@ -1,0 +1,7 @@
+@model int?
+<optgroup label="Yurt içi">
+@foreach (var c in AppServices.Cities.All.Where(c => c.IsDomestic).OrderBy(c => c.Name)) { <option value="@c.Id" selected="@(c.Id == Model)">@c.Name</option> }
+</optgroup>
+<optgroup label="Yurt dışı">
+@foreach (var c in AppServices.Cities.All.Where(c => !c.IsDomestic).OrderBy(c => c.Name)) { <option value="@c.Id" selected="@(c.Id == Model)">@c.Name, @c.Country</option> }
+</optgroup>

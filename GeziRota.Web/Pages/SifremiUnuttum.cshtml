@@ -1,0 +1,24 @@
+@page "/sifremi-unuttum"
+@model SifremiUnuttumModel
+@{ ViewData["Title"] = "Şifremi unuttum"; }
+<div class="wrap auth"><form method="post" class="ticket form">
+    <h1>Şifremi unuttum</h1>
+    @if (!Model.Sent)
+    {
+        <p>E-posta adresini yaz, sana 6 haneli bir kod gönderelim.</p>
+        <label class="f">E-posta<input type="email" name="Email" value="@Model.Email" autocomplete="email" required></label>
+        <partial name="_Error" model="Model.Error" />
+        <button class="btn wide" asp-page-handler="Kod">Kod gönder</button>
+    }
+    else
+    {
+        <p>@Model.Email adresi doğrulanmış bir hesaba aitse kod birazdan gelir. Kod 10 dakika geçerli.</p>
+        <input type="hidden" name="Email" value="@Model.Email">
+        <label class="f">Kod<input name="Code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label>
+        <label class="f">Yeni şifre<input type="password" name="Password" autocomplete="new-password" data-rules></label>
+        <ul class="rules"><li data-rule="len">En az 6 karakter</li><li data-rule="letter">Bir harf</li><li data-rule="digit">Bir rakam</li></ul>
+        <partial name="_Error" model="Model.Error" />
+        <button class="btn wide">Şifreyi değiştir</button>
+        <p><button class="linkish" asp-page-handler="Kod" name="yeniden" value="true" formnovalidate>Yeni kod gönder</button></p>
+    }
+</form></div>

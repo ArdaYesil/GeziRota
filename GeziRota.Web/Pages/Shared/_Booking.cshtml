@@ -1,0 +1,28 @@
+@model Booking
+@{ var b = Model; }
+<article class="ticket trip pass @(b.IsCancelled ? "full" : "")">
+    <div class="t-main">
+        @if (b.IsTicket)
+        {
+            <div class="t-co"><span class="t-icon">@Ui.Icon(Ui.ModeIcon(b.TripType))</span><span><b>@b.Company</b><small>@b.TripCode</small></span></div>
+            <div class="t-route"><span class="t-time">@b.StartDate.ToString("HH:mm")<small>@b.FromCity</small></span><span class="t-line"><small>@b.StartDate.ToString("d MMM yyyy")</small><i></i></span>
+            <span class="t-time">@b.EndDate?.ToString("HH:mm")<sup>@Ui.NextDay(b.StartDate, b.EndDate ?? b.StartDate)</sup><small>@b.ToCity</small></span></div>
+            <div class="t-meta"><span>Koltuk <b>@b.Seats</b></span><span>@b.People yolcu</span><span>@Ui.Money(b.TotalPrice)</span></div>
+        }
+        else
+        {
+            <div class="t-co"><span class="t-icon">@Ui.Icon("otel")</span><span><b>@b.Title.Replace("Otel • ", "")</b><small>@b.Detail</small></span></div>
+            <div class="t-meta"><span>@b.StartDate.ToString("d MMM") - @b.EndDate?.ToString("d MMM yyyy")</span><span>@b.People kişi</span><span>@Ui.Money(b.TotalPrice)</span></div>
+        }
+    </div>
+    <div class="t-stub"><small>PNR</small><b class="pnr">@b.Pnr</b>
+        @if (b.IsCancelled) { <span class="tag">İptal edildi</span> }
+        else if (b.IsUpcoming)
+        {
+            var days = (b.StartDate.Date - Clock.Today).Days;
+            <small>@(days == 0 ? "Bugün" : days == 1 ? "Yarın" : $"{days} gün kaldı")</small>
+            <form method="post" action="/seferlerim?handler=Iptal" data-confirm="@b.Pnr kodlu rezervasyon iptal edilsin mi? Bu işlem geri alınamaz."><input type="hidden" name="id" value="@b.Id"><button class="linkish bad-text">İptal et</button></form>
+        }
+        else { <span class="tag">Geçmiş</span> }
+    </div>
+</article>

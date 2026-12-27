@@ -1,0 +1,82 @@
+@page "/satin-al"
+@model SatinAlModel
+@{ ViewData["Title"] = "Satın al"; }
+<div class="wrap block">
+<h1>Satın al</h1>
+@if (Model.Items.Count == 0)
+{
+    <p class="note bad" role="alert">@Model.Error</p>
+    <div class="row"><a class="btn" href="/bilet">Bilet ara</a><a class="btn ghost" href="/otel">Otel ara</a></div>
+}
+else
+{
+    <form method="post" class="split checkout" data-checkout autocomplete="on">
+        <input type="hidden" name="ShownTotal" value="@Ui.Num((double)Model.Total)">
+        <div>
+        @foreach (var item in Model.Items.Where(i => i.Trip != null))
+        {
+            var trip = item.Trip!; var map = Model.Maps[trip.Id]; var chosen = Model.Chosen(trip.Id);
+            var wagon = chosen.Count > 0 ? map.WagonOf(chosen[0]) : 1;
+            <fieldset class="ticket seats" data-seats data-count="@item.People" data-suggest="@string.Join(",", map.Suggest(item.People))">
+                <legend>@item.Leg koltuğu: @trip.FromCity → @trip.ToCity</legend>
+                <div class="row between"><p class="picked" aria-live="polite">@item.People koltuk seç</p><button type="button" class="btn ghost small" data-auto>Benim yerime seç</button></div>
+                @if (map.WagonCount > 1)
+                {
+                    <div class="wagons" role="group" aria-label="Vagon">@for (var w = 1; w <= map.WagonCount; w++) { <button type="button" class="chip" data-wagon="@w" aria-pressed="@(w == wagon ? "true" : "false")">@w. vagon</button> }</div>
+                }
+                <div class="scroll">
+                @for (var w = 1; w <= map.WagonCount; w++)
+                {
+                    <div class="cabin @Ui.ModeIcon(trip.Type)" data-cabin="@w" hidden="@(w != wagon)">
+                        @for (var row = (w - 1) * map.RowsPerWagon + 1; row <= Math.Min(w * map.RowsPerWagon, map.Rows); row++)
+                        {
+                            <div class="seat-row">
+                            @for (var col = 0; col < map.PerRow; col++)
+                            {
+                                if (col == map.AisleAfter) { <i>@row</i> }
+                                if (map.Exists(row, col))
+                                {
+                                    var seat = SeatMap.Name(row, col); var taken = map.IsTaken(seat);
+                                    <label title="@seat@(taken ? " dolu" : "")"><input type="checkbox" name="seat_@trip.Id" value="@seat" disabled="@taken" checked="@chosen.Contains(seat)"><span>@((char)('A' + col))</span></label>
+                                }
+                                else { <b></b> }
+                            }
+                            </div>
+                        }
+                    </div>
+                }
+                </div>
+                <p class="legend"><span class="s free"></span>Boş <span class="s mine"></span>Seçtiğin <span class="s busy"></span>Dolu</p>
+            </fieldset>
+        }
+        <fieldset class="ticket pay"><legend>Ödeme</legend>
+            <div class="modes"><label><input type="radio" name="Method" value="kart" checked="@(Model.Method != "havale")"><span>Kart</span></label><label><input type="radio" name="Method" value="havale" checked="@(Model.Method == "havale")"><span>Havale / EFT</span></label></div>
+            <div data-method="kart">
+                <label class="f">Kartın üzerindeki ad<input name="Holder" value="@Model.Holder" autocomplete="cc-name" maxlength="60"></label>
+                <label class="f">Kart numarası<span class="card-in"><input id="kart" inputmode="numeric" autocomplete="off" placeholder="0000 0000 0000 0000" data-card><small data-brand></small></span><input type="hidden" name="Number" data-card-value></label>
+                <div class="fields"><label class="f">Son kullanma<input name="Expiry" inputmode="numeric" autocomplete="cc-exp" placeholder="AA/YY" maxlength="5" data-expiry></label><label class="f">CVV<input name="Cvv" type="password" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="3 hane"></label></div>
+                <fieldset class="plans"><legend>Taksit</legend>
+                    @foreach (var p in Model.Plans) { <label><input type="radio" name="Installments" value="@p.Count" checked="@(p.Count == Model.Installments)" data-total="@Ui.Money(p.Total)" data-fee="@(p.Fee > 0 ? Ui.Money(p.Fee) : "")"><span><b>@p.Name</b>@(p.Count == 1 ? "" : $"{p.Count} × {Ui.Money(p.Monthly)}")<em>@Ui.Money(p.Total)</em></span></label> }
+                </fieldset>
+            </div>
+            <p data-method="havale" class="muted" hidden>Bu bir gösterim olduğu için para gönderilmez. Onayladığında rezervasyon hemen açılır.</p>
+            <label class="check"><input type="checkbox" name="Accept" value="true" checked="@Model.Accept"> Bunun bir öğrenci projesi olduğunu, ödemenin gösterim amaçlı olduğunu ve biletin gerçek yolculukta geçmediğini anladım.</label>
+            <partial name="_Error" model="Model.Error" />
+            <button class="btn wide go" data-busy="Ödeme işleniyor…">Ödemeyi tamamla</button>
+            <p class="muted small-text">Kart bilgisi yalnızca doğrulanır; hiçbir yere kaydedilmez ve ödeme alınmaz. Gerçek kartını yazma.</p>
+        </fieldset>
+        </div>
+        <aside class="ticket package summary"><h2>Siparişin</h2>
+            @foreach (var i in Model.Items)
+            {
+                <div class="line"><span>@Ui.Icon(i.Trip != null ? Ui.ModeIcon(i.Trip.Type) : "otel")<span>
+                    @if (i.Trip is { } t) { <b>@t.FromCity → @t.ToCity</b><small>@t.Company @t.Code</small><small>@t.DepartTime.ToString("d MMM ddd HH:mm") - @t.ArriveTime.ToString("HH:mm"), @i.People yolcu</small> }
+                    else { <b>@i.Hotel!.Name</b><small>@i.Hotel.CityName, @i.RoomCount oda, @i.People kişi</small><small>@i.CheckIn.ToString("d MMM") - @i.CheckOut.ToString("d MMM yyyy")</small> }
+                </span></span><b>@Ui.Money(i.Total)</b></div>
+            }
+            <div class="line" data-fee-line hidden><span>Taksit bedeli</span><b data-fee-text></b></div>
+            <div class="line sum"><span>Toplam</span><b class="price" data-total-text data-plain="@Ui.Money(Model.Total)">@Ui.Money(Model.Total)</b></div>
+        </aside>
+    </form>
+}
+</div>

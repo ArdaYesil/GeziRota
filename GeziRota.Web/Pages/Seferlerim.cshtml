@@ -1,0 +1,11 @@
+@page "/seferlerim"
+@model SeferlerimModel
+@{ ViewData["Title"] = "Seyahatlerim"; }
+<div class="wrap block narrow"><h1>Seyahatlerim</h1>
+@if (Model.Groups.Count == 0) { <div class="empty"><p>Henüz biletin ya da otel rezervasyonun yok.</p><a class="btn" href="/bilet">Bilet ara</a></div> }
+@foreach (var (title, list) in Model.Groups)
+{
+    <h2>@title <small class="muted">@list.Count</small></h2>
+    @foreach (var b in list) { <partial name="_Booking" model="b" /> }
+}
+</div>

@@ -1,0 +1,86 @@
+@{
+    var path = Context.Request.Path.Value ?? "/";
+    string On(string p) => path.StartsWith(p) ? "page" : "false";
+}
+<!doctype html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@(ViewData["Title"] is string t ? t + " | BiletRota" : "BiletRota: bilet, otel ve gezi planı")</title>
+    <meta name="description" content="Uçak, otobüs, tren bileti ve otel ara; gidecek yer için yapay zekâdan öneri al.">
+    <link rel="icon" href="/logo.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/site.css" asp-append-version="true">
+</head>
+<body>
+<a class="skip" href="#icerik">İçeriğe geç</a>
+<header class="top">
+    <div class="wrap top-in">
+        <a class="brand" href="/"><img src="/logo.svg" alt="" width="34" height="34">BiletRota</a>
+        <button class="menu-btn" type="button" aria-expanded="false" aria-controls="menu">@Ui.Icon("menu")<span>Menü</span></button>
+        <nav id="menu" class="menu" aria-label="Ana menü">
+            <a href="/kesfet" aria-current="@On("/kesfet")">Keşfet</a>
+            <a href="/bilet" aria-current="@On("/bilet")">Bilet</a>
+            <a href="/otel" aria-current="@On("/otel")">Otel</a>
+            <a href="/asistan" aria-current="@On("/asistan")">AI Asistan</a>
+            <span class="menu-gap"></span>
+            @if (Me.User is { } user)
+            {
+                <a href="/seferlerim" aria-current="@On("/seferlerim")">Seyahatlerim</a>
+                <a href="/planlarim" aria-current="@On("/planlarim")">Planlarım</a>
+                @if (user.IsAdmin && Context.AllowsAdmin())
+                {
+                    <a href="/yonetim" aria-current="@On("/yonetim")">Yönetim</a>
+                }
+                <a class="me" href="/hesabim" aria-current="@On("/hesabim")">@Ui.Icon("kisi")@user.FullName.Split(' ')[0]</a>
+                <form method="post" action="/cikis"><button class="linkish">Çıkış yap</button></form>
+            }
+            else
+            {
+                <a href="/giris" aria-current="@On("/giris")">Giriş yap</a>
+                <a class="btn small" href="/kayit">Kayıt ol</a>
+            }
+        </nav>
+    </div>
+</header>
+<main id="icerik">
+    @if (TempData["bilgi"] is string info)
+    {
+        <div class="wrap"><p class="note ok" role="status">@Ui.Icon("tik")<span>@info</span></p></div>
+    }
+    @RenderBody()
+</main>
+<footer class="foot">
+    <svg class="foot-route" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 44C200 44 260 12 480 16S820 52 1200 14"/></svg>
+    <div class="wrap foot-in">
+        <div class="foot-about">
+            <a class="brand" href="/"><img src="/logo.svg" alt="" width="34" height="34">BiletRota</a>
+            <p>Bu bir öğrenci projesidir. Ödeme gösterim amaçlıdır: karttan para çekilmez, kart bilgisi saklanmaz ve biletler gerçek yolculukta geçmez.</p>
+        </div>
+        <nav aria-label="Seyahat"><h2>Seyahat</h2><a href="/kesfet">Keşfet</a><a href="/bilet?tur=Uçak">Uçak bileti</a><a href="/bilet?tur=Otobüs">Otobüs bileti</a><a href="/bilet?tur=Tren">Tren bileti</a><a href="/otel">Otel</a></nav>
+        <nav aria-label="Hesap"><h2>Hesap</h2>
+            @if (Me.User == null)
+            {
+                <a href="/giris">Giriş yap</a><a href="/kayit">Kayıt ol</a>
+                if (Me.Auth.UsesEmailCodes) { <a href="/sifremi-unuttum">Şifremi unuttum</a> }
+            }
+            else
+            {
+                <a href="/hesabim">Hesabım</a><a href="/seferlerim">Seyahatlerim</a><a href="/planlarim">Gezi planlarım</a>
+            }
+            <a href="/asistan">AI Asistan</a>
+        </nav>
+        <nav aria-label="Veri kaynakları"><h2>Veri kaynakları</h2>
+            <a href="https://www.openstreetmap.org/copyright" rel="noopener">© OpenStreetMap katkıcıları</a>
+            <a href="https://open-meteo.com" rel="noopener">Hava: Open-Meteo</a>
+            <a href="https://tr.wikipedia.org" rel="noopener">Tanıtım: Vikipedi (CC BY-SA)</a>
+            <a href="https://ignav.com" rel="noopener">Uçuşlar: Ignav</a>
+            <a href="https://collectapi.com" rel="noopener">Otobüsler: CollectAPI</a>
+        </nav>
+    </div>
+    <div class="wrap foot-end"><span>© @Clock.Today.Year BiletRota</span><span>Site ve masaüstü uygulaması aynı hesabı ve aynı rezervasyonları kullanır.</span></div>
+</footer>
+<dialog id="sor"><p></p><div class="row"><button class="btn ghost" value="hayir">Vazgeç</button><button class="btn" value="evet">Onayla</button></div></dialog>
+<script src="/site.js" asp-append-version="true"></script>
+</body>
+</html>

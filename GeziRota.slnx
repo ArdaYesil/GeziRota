@@ -1,3 +1,6 @@
 <Solution>
   <Project Path="GeziRota/GeziRota.csproj" />
+  <Folder Name="/Ek calisma (odev disi)/">
+    <Project Path="GeziRota.Web/GeziRota.Web.csproj" />
+  </Folder>
 </Solution>

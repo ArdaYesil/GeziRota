@@ -1,0 +1,60 @@
+@page "/yonetim"
+@model YonetimModel
+@{ ViewData["Title"] = "Yönetim"; var s = Model.Stats; }
+<div class="wrap block"><h1>Yönetim</h1>
+    <dl class="stats"><div><dt>Kullanıcı</dt><dd>@s.Users</dd></div><div><dt>Aktif rezervasyon</dt><dd>@s.ActiveBookings</dd></div><div><dt>Yaklaşan bilet</dt><dd>@s.UpcomingTickets</dd></div><div><dt>Toplam satış</dt><dd>@Ui.Money(s.Revenue)</dd></div><div><dt>İptal edilen sefer</dt><dd>@s.CancelledTrips</dd></div></dl>
+    @if (Model.TempPassword != null) { <p class="note ok" role="status"><span>@Model.TempPassword.Value.name için geçici şifre: <b class="pnr">@Model.TempPassword.Value.password</b> Bu şifre bir kez gösterilir; kullanıcıya ilet, girişten sonra değiştirsin.</span></p> }
+    <partial name="_Error" model="Model.Error" />
+    <div class="tools tabs">@foreach (var (key, label) in new[] { ("seferler", "Seferler"), ("rezervasyonlar", "Rezervasyonlar"), ("kullanicilar", "Kullanıcılar") }) { <a class="chip" href="/yonetim?sekme=@key" aria-current="@(Model.Tab == key ? "true" : "false")">@label</a> }</div>
+    <form method="get" class="row filter"><input type="hidden" name="sekme" value="@Model.Tab">
+        @if (Model.Tab == "seferler")
+        {
+            <label class="f">Nereden<select name="nereden"><option value="">Hepsi</option><partial name="_Cities" model="Model.From" /></select></label>
+            <label class="f">Nereye<select name="nereye"><option value="">Hepsi</option><partial name="_Cities" model="Model.To" /></select></label>
+            <label class="f">Tarih<input type="date" name="tarih" value="@(Model.Day is { } d ? Ui.Iso(d) : "")"></label>
+            <label class="f">Tür<select name="tur"><option value="">Hepsi</option>@foreach (var m in Ui.Modes) { <option selected="@(m == Model.Type)">@m</option> }</select></label>
+        }
+        else { <label class="f">Ara<input name="ara" value="@Model.Query" placeholder="Ad, e-posta@(Model.Tab == "rezervasyonlar" ? " ya da PNR" : "")"></label> }
+        <button class="btn small">Filtrele</button></form>
+    <p class="muted">@Model.Count kayıt@(Model.Count > YonetimModel.Limit ? $", ilk {YonetimModel.Limit} tanesi gösteriliyor" : "").</p>
+    <div class="scroll"><table>
+    @if (Model.Tab == "seferler")
+    {
+        <thead><tr><th>Sefer</th><th>Güzergâh</th><th>Kalkış</th><th>Dolu</th><th>Kaynak</th><th>Fiyat (₺)</th><th></th></tr></thead><tbody>
+        @foreach (var t in Model.Trips)
+        {
+            <tr class="@(t.IsCancelled ? "off" : "")"><td><b>@t.Company</b> @t.Code</td><td>@t.FromCity → @t.ToCity</td><td>@t.DepartTime.ToString("dd.MM.yyyy HH:mm")</td><td>@t.Occupancy</td><td>@t.Source</td>
+            @if (t.IsCancelled) { <td>@t.Price.ToString("#,##0")</td><td>İptal edildi</td> }
+            else
+            {
+                <td><form method="post" asp-page-handler="Fiyat" class="inline"><input type="hidden" name="donus" value="@Model.Self"><input type="hidden" name="id" value="@t.Id"><input type="number" name="price" value="@t.Price.ToString("0")" min="1" max="1000000" aria-label="@t.Code fiyatı"><button class="linkish">Güncelle</button></form></td>
+                <td><form method="post" asp-page-handler="SeferIptal" data-confirm="@t.Code seferi iptal edilsin mi? @(t.SoldSeats > 0 ? $"{t.SoldSeats} yolcunun bileti de iptal olur. " : "")Bu işlem geri alınamaz."><input type="hidden" name="donus" value="@Model.Self"><input type="hidden" name="id" value="@t.Id"><button class="linkish bad-text">Seferi iptal et</button></form></td>
+            }</tr>
+        }</tbody>
+    }
+    else if (Model.Tab == "rezervasyonlar")
+    {
+        <thead><tr><th>PNR</th><th>Kullanıcı</th><th>Rezervasyon</th><th>Tarih</th><th>Tutar</th><th></th></tr></thead><tbody>
+        @foreach (var b in Model.Bookings)
+        {
+            <tr class="@(b.IsCancelled ? "off" : "")"><td class="pnr">@b.Pnr</td><td><b>@b.UserName</b><small>@b.UserEmail</small></td><td>@b.Title<small>@b.Detail</small></td><td>@b.StartDate.ToString("dd.MM.yyyy HH:mm")</td><td>@Ui.Money(b.TotalPrice)</td>
+            <td>@if (b.IsCancelled) { <text>İptal edildi</text> } else { <form method="post" asp-page-handler="RezervasyonIptal" data-confirm="@b.UserName adına @b.Pnr kodlu rezervasyon iptal edilsin mi? Bu işlem geri alınamaz."><input type="hidden" name="donus" value="@Model.Self"><input type="hidden" name="id" value="@b.Id"><button class="linkish bad-text">İptal et</button></form> }</td></tr>
+        }</tbody>
+    }
+    else
+    {
+        <thead><tr><th>Ad</th><th>E-posta</th><th>Kayıt</th><th>Rezervasyon</th><th>Harcama</th><th>Yetki</th><th></th></tr></thead><tbody>
+        @foreach (var x in Model.Users)
+        {
+            <tr><td><b>@x.FullName</b></td><td>@x.Email</td><td>@x.CreatedAt.ToString("dd.MM.yyyy")</td><td>@x.BookingCount</td><td>@Ui.Money(x.TotalSpent)</td><td>@x.Role</td>
+            <td>@if (x.Id != Me.User!.Id)
+            {
+                <form method="post" class="inline"><input type="hidden" name="donus" value="@Model.Self"><input type="hidden" name="id" value="@x.Id"><input type="hidden" name="admin" value="@(x.IsAdmin ? "false" : "true")">
+                <button class="linkish" asp-page-handler="Yetki" data-confirm="@x.FullName @(x.IsAdmin ? "adlı kişinin admin yetkisi kaldırılsın mı?" : "admin yapılsın mı? Bütün kullanıcıları ve seferleri yönetebilir.")">@(x.IsAdmin ? "Yetkiyi kaldır" : "Admin yap")</button>
+                <button class="linkish" asp-page-handler="GeciciSifre" data-confirm="@x.FullName için geçici şifre oluşturulsun mu? Eski şifresi çalışmaz.">Geçici şifre</button></form>
+            }</td></tr>
+        }</tbody>
+    }
+    </table></div>
+    <p class="muted small-text">API anahtarları ve e-posta hesabı güvenlik için yalnızca masaüstü uygulamasından değiştirilir.</p>
+</div>

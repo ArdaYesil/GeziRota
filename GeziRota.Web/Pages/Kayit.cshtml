@@ -1,0 +1,14 @@
+@page "/kayit"
+@model KayitModel
+@{ ViewData["Title"] = "Kayıt ol"; }
+<div class="wrap auth"><form method="post" class="ticket form">
+    <h1>Kayıt ol</h1>
+    <input type="hidden" name="donusAdresi" value="@Model.ReturnUrl">
+    <label class="f">Ad soyad<input name="FullName" value="@Model.FullName" autocomplete="name" maxlength="80" required></label>
+    <label class="f">E-posta<input type="email" name="Email" value="@Model.Email" autocomplete="email" required></label>
+    <label class="f">Şifre<input type="password" name="Password" autocomplete="new-password" required data-rules></label>
+    <ul class="rules"><li data-rule="len">En az 6 karakter</li><li data-rule="letter">Bir harf</li><li data-rule="digit">Bir rakam</li></ul>
+    <partial name="_Error" model="Model.Error" />
+    <button class="btn wide">Hesabı aç</button>
+    <p>Hesabın var mı? <a href="/giris?donusAdresi=@Uri.EscapeDataString(Model.ReturnUrl ?? "/")">Giriş yap</a></p>
+</form></div>

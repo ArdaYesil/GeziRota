@@ -1,0 +1,23 @@
+@model List<WeatherDay>
+@if (Model.Count == 0) { <p class="muted">Hava durumu şu an alınamadı. İnternet bağlantını kontrol edip sayfayı yenile.</p> }
+else
+{
+    <div class="weather">
+        <div class="w-days">
+            @for (var i = 0; i < Model.Count; i++)
+            {
+                var d = Model[i];
+                <button type="button" class="w-day" data-day="@i" aria-expanded="false" title="@d.Look.text"><span>@d.Date.ToString("d MMM ddd")</span><i aria-hidden="true">@d.Look.icon</i>
+                    @if (d.IsKnown) { <b>@d.Max.ToString("0")° <small>@d.Min.ToString("0")°</small></b> } <small>@d.Look.text</small></button>
+            }
+        </div>
+        @for (var i = 0; i < Model.Count; i++)
+        {
+            <div class="w-hours" data-hours="@i" hidden>
+                @if (Model[i].Hours.Count == 0) { <p class="muted">Hava durumu bilinmiyor. Tahmin en fazla 16 gün sonrası için yapılabiliyor.</p> }
+                @foreach (var h in Model[i].Hours) { <span><small>@h.Time.ToString("HH:mm")</small><i title="@h.Look.text">@h.Look.icon</i><b>@h.Temp.ToString("0")°</b><small>%@h.RainChance</small></span> }
+            </div>
+        }
+        <p class="muted small-text">Saatlik tahmin için güne tıkla. Yüzde, yağış olasılığıdır. Kaynak: Open-Meteo.</p>
+    </div>
+}

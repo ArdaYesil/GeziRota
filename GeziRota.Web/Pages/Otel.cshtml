@@ -1,0 +1,27 @@
+@page "/otel"
+@model OtelModel
+@{ ViewData["Title"] = "Otel"; }
+<div class="band"><div class="wrap"><h1>Otel</h1>
+    <form class="ticket search" method="get" data-stay>
+        <div class="fields">
+            <label class="f city">Şehir<select name="sehir"><partial name="_Cities" model="Model.CityId" /></select></label>
+            <label class="f">Giriş<input type="date" name="giris" value="@Ui.Iso(Model.CheckIn)" min="@Ui.Iso(Clock.Today)" max="@Ui.Iso(Dates.Max)" required></label>
+            <label class="f">Çıkış<input type="date" name="cikis" value="@Ui.Iso(Model.CheckOut)" min="@Ui.Iso(Clock.Today.AddDays(1))" required></label>
+            <label class="f num">Kişi<input type="number" name="kisi" min="1" max="9" value="@Model.People" required></label>
+            <label class="f">Yıldız<select name="yildiz"><option value="0">Hepsi</option>@foreach (var s in new[] { 3, 4, 5 }) { <option value="@s" selected="@(s == Model.Stars)">@(s == 5 ? "5 yıldız" : $"{s} ve üstü")</option> }</select></label>
+            <label class="f">Sırala<select name="sirala"><option value="puan">Önerilen</option><option value="fiyat" selected="@(Model.Sort == "fiyat")">En ucuz</option></select></label>
+            <button class="btn go" data-busy="Aranıyor…">Otel ara</button>
+        </div>
+    </form>
+</div></div>
+<div class="wrap block results">
+@if (Model.Error != null) { <p class="note bad" role="alert">@Model.Error</p> }
+else if (Model.Hotels.Count == 0) { <p class="empty">@Model.City.Name için bu ölçülere uyan boş otel yok. Yıldız ya da tarihi değiştirip yeniden dene.</p> }
+else
+{
+    <div class="leg-head"><h2>@Model.City.Name otelleri</h2><p>@Model.CheckIn.ToString("d MMMM") - @Model.CheckOut.ToString("d MMMM yyyy"), @Model.Nights gece, @Hotel.RoomsFor(Model.People) oda. @(Model.Hotels[0].IsReal ? "Otel adları ve konumları gerçek (© OpenStreetMap katkıcıları); fiyatlar ve boş odalar tahmini." : "Bu şehirde örnek oteller gösteriliyor.")</p></div>
+    <div class="hotels">
+        @foreach (var h in Model.Hotels) { <partial name="_Hotel" model="(h, Model.CheckIn, Model.CheckOut, Model.People)" /> }
+    </div>
+}
+</div>

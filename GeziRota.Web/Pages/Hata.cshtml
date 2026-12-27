@@ -1,0 +1,6 @@
+@page "/hata"
+@model HataModel
+@{ ViewData["Title"] = Model.Insecure ? "Güvenli bağlantı gerekli" : Model.Busy ? "Biraz yavaşlayalım" : Model.Missing ? "Sayfa bulunamadı" : "Bir sorun oluştu"; }
+<div class="wrap auth"><div class="ticket form"><h1>@ViewData["Title"]</h1>
+    <p>@(Model.Insecure ? "Şifren ve bilgilerin korunsun diye bu işlem yalnızca https adresinden yapılır. Adresin başını https:// yapıp yeniden dene." : Model.Busy ? "Kısa sürede çok fazla istek geldi. Bir dakika bekleyip yeniden dene." : Model.Missing ? "Aradığın sayfa yok ya da taşınmış." : "İşlem tamamlanamadı. Biraz bekleyip yeniden dene; satın alma yapıyorsan önce Seyahatlerim sayfasına bak.")</p>
+    <a class="btn" href="/">Ana sayfaya dön</a></div></div>

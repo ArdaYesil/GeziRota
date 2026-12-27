@@ -1,0 +1,22 @@
+@page "/sehir/{id:int}"
+@model SehirModel
+@{ var c = Model.City; ViewData["Title"] = c.Name; }
+<div class="wrap block city">
+    <div class="city-top">
+        <img src="/sehir/@c.Id?handler=Foto" alt="@c.Name" width="420" height="300">
+        <div><h1>@c.Name</h1><p class="lead">@c.Description</p>
+            <p class="muted">@(c.IsDomestic ? c.Region : c.Country). En iyi zaman: @c.BestSeason.</p>
+            <div class="row"><a class="btn" href="/bilet?nereye=@c.Id&tur=@(c.HasAirport ? "Uçak" : "Otobüs")">Bilet ara</a><a class="btn ghost" href="/otel?sehir=@c.Id">Otelleri gör</a></div></div>
+    </div>
+    <h2>Önümüzdeki günlerin havası</h2>
+    <div data-load="/sehir/@c.Id?handler=Hava"><p class="muted">Hava durumu yükleniyor…</p></div>
+    <h2>Gezilecek yerler</h2>
+    @if (Model.Places.Count == 0) { <ul class="plain">@foreach (var a in c.AttractionList) { <li>@a</li> }</ul> }
+    else
+    {
+        <div class="spots">
+            <div class="spot-list">@foreach (var p in Model.Places) { <button type="button" class="spot" data-fragment="/sehir/@c.Id?handler=Yer&yer=@p.Id" data-target="yer"><b>@p.Name</b><small>@p.Kind</small></button> }</div>
+            <div id="yer" class="spot-info" aria-live="polite"><p class="muted">Tanıtımını okumak için bir yer seç.</p></div>
+        </div>
+    }
+</div>

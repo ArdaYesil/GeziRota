@@ -3,7 +3,10 @@
 > Uygulamanın adı BiletRota'dır. Proje klasörü, kod ad alanı ve veri klasörü ilk adı olan `GeziRota` ile kalmıştır.
 
 Gömülü yapay zekâ ile gezi önerisi veren, önerilen yer için ulaşım biletlerini ve otelleri gösteren,
-satın alma için kullanıcı girişi isteyen masaüstü uygulaması.
+satın alma için kullanıcı girişi isteyen **masaüstü uygulaması**.
+
+**Ödev projesi `GeziRota` klasöründeki masaüstü uygulamasıdır.** `GeziRota.Web` klasöründeki web sitesi ödevde istenmemiştir;
+sonradan eklenmiş, isteğe bağlı bir ek çalışmadır. Masaüstü uygulaması onsuz derlenir ve çalışır.
 
 ## Çalıştırma
 
@@ -14,7 +17,7 @@ dotnet run
 
 Ya da `GeziRota.slnx` dosyasını Visual Studio'da açıp F5. DevExpress 26.1 bileşenlerinin bilgisayarda kurulu olması gerekir.
 
-- .NET 10, DevExpress 26.1.7 (WinForms), SQLite
+- .NET 10, DevExpress 26.1.7 (WinForms), SQLite (isteğe bağlı SQL Server)
 - Veritabanı ilk açılışta otomatik oluşur: `%LOCALAPPDATA%\GeziRota\gezirota.db`
   (silinirse bir sonraki açılışta yeniden kurulur)
 - Hazır hesap yoktur: ilk açılışta **Giriş Yap → Kayıt Ol** ile hesap oluşturulur.
@@ -97,6 +100,7 @@ bu yüzden sohbete kişisel bilgi yazılmamalıdır. Uygulama Gemini'ye hesap ya
 | Ödeme | "Satın Al" deyince açılan sayfa (giriş gerekir): adımlar (Koltuk → Ödeme → Onay), **koltuk planı** (otobüs 2+1, uçak 3+3, tren vagon vagon; dolu koltuklar gri, "Benim yerime seç" yan yana yer bulur), sipariş özeti, kart / havale seçimi, yazdıkça dolan kart önizlemesi, kart numarası (Luhn), son kullanma ve CVV kontrolü, numaranın yalnızca ilk 4 ve son 4 hanesi görünür, taksit sayısına göre artan taksit bedeli; onayda rezervasyon kodu. **Demo ödeme:** gerçek ödeme alınmaz, kart bilgisi saklanmaz |
 | Giriş Yap / Kayıt Ol | Misafirin menüsünde görünür; ana pencerede tam ekran sayfa olarak açılır; e-posta koduyla hesap doğrulama ve **Şifremi unuttum** |
 | E-posta Ayarları | Kodları ve biletleri gönderen Gmail hesabı ve deneme e-postası (yalnızca admin) |
+| Veritabanı | İsteğe bağlı online veritabanına bağlanma ve kayıtları aktarma (yalnızca admin) |
 | Hesabım | Profil kartı, gezi özeti (yaklaşan sefer, rezervasyon, plan, toplam harcama), sıradaki sefer; ad soyad / e-posta güncelleme ve şifre değiştirme aynı sayfada (giriş gerekir) |
 | Seferlerim | Alınan uçak / otobüs / tren biletleri kart olarak: yaklaşan (kaç gün kaldığıyla), geçmiş ve iptal edilenler; yaklaşan seferi iptal etme (giriş gerekir) |
 | Rezervasyonlarım | Satın alınan bilet/oteller, PNR, koltuk, iptal; **Excel / PDF'e aktarma** (giriş gerekir) |
@@ -123,8 +127,10 @@ Satın alma ve plan kaydetme **giriş yapmadan yapılamaz**; giriş yoksa ana pe
 GeziRota/
   Program.cs                    Başlangıç: tema, servisler, AI kaydı
   Models/Models.cs              City, Trip, Hotel, Booking, TravelPlan, TripRequest (doğrulamalı) ...
+  Models/Clock.cs               Türkiye saati ("bugün" ve kalkış saatleri için)
   Models/SeatMap.cs             Koltuk düzeni, dolu koltuklar ve yan yana yer önerisi
-  Data/Database.cs              SQLite şeması + ilk veriler
+  Data/Database.cs              Veritabanı seçimi, SQLite şeması + ilk veriler
+  Data/SqlServer.cs             Online veritabanı: bağlantı, şema, aktarım
   Data/SeedData.cs              34 şehir (22 yurt içi, 12 yurt dışı) ve örnek otel üretimi
   Data/osm.json                 Gerçek otel ve gezilecek yerler (OpenStreetMap)
   Data/RealPlaceImporter.cs     osm.json verisini veritabanına aktarır
@@ -165,6 +171,7 @@ GeziRota/
   UI/AccountView.cs, MyTripsView.cs     Hesabım, Seferlerim
   UI/AdminView.cs               Admin Paneli
   UI/MailSettingsView.cs        E-posta Ayarları (admin)
+  UI/DatabaseView.cs            Veritabanı sayfası (admin)
   UI/PlanEditForm.cs, SettingsForm.cs   Plan düzenleme ve API anahtarları pencereleri
 ```
 
@@ -183,6 +190,20 @@ GeziRota/
 
 Bir güzergâhın o günkü seferleri ilk aramada hazırlanıp veritabanına yazılır: Ignav anahtarı varsa uçuşlar gerçek
 veriyle gelir, otobüs ve tren seferleri mesafeye göre sabit tohumla üretilir. Satılan koltuklar düşülür.
+
+## Online veritabanı (isteğe bağlı)
+
+Hiçbir ayar yapılmazsa kayıtlar bu bilgisayardaki SQLite dosyasında durur. Admin, **Yönetim > Veritabanı** sayfasına bir SQL Server bağlantı bilgisi
+yapıştırırsa kayıtlar oradan okunur ve oraya yazılır; aynı veritabanı birden çok bilgisayardan kullanılabilir:
+
+- Online veritabanı boşsa bilgisayardaki bütün kayıtlar tek işlemde aktarılır; yarıda kalırsa hiçbiri yazılmaz, yerel dosya silinmez
+- Bağlantı bilgisi `settings.json` içinde şifreli durur, koda yazılmaz.
+- İki veritabanında da aynı anda tek yazma işlemi çalışır: aynı koltuk iki kişiye satılamaz
+
+## Ek çalışma: web sitesi (ödev kapsamı dışında)
+
+`GeziRota.Web`, masaüstü uygulamasıyla aynı veritabanını ve aynı iş kurallarını kullanan bir ASP.NET Core sitesidir. Ödevin parçası değildir;
+masaüstü uygulamasını çalıştırmak ya da değerlendirmek için gerekmez. Ayrıntılar: [GeziRota.Web/README.md](GeziRota.Web/README.md)
 
 ## Not
 

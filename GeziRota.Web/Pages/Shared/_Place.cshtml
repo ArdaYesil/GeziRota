@@ -1,0 +1,7 @@
+@model (Place place, WikiInfo? info)
+@{ var (p, info) = Model; }
+@if (info?.Image is { } image) { <img src="data:@SehirModel.ImageType(image);base64,@Convert.ToBase64String(image)" alt="@p.Name"> }
+<h3>@p.Name</h3>
+<p>@(info?.Text ?? "Bu yer için Vikipedi tanıtımı bulunamadı.")</p>
+<p class="row small-text">@if (!string.IsNullOrEmpty(info?.PageUrl)) { <a href="@info.PageUrl" target="_blank" rel="noopener">Vikipedi'de oku (CC BY-SA)</a> }
+<a href="https://www.openstreetmap.org/?mlat=@Ui.Num(p.Lat)&mlon=@Ui.Num(p.Lon)#map=17/@Ui.Num(p.Lat)/@Ui.Num(p.Lon)" target="_blank" rel="noopener">Haritada gör</a></p>

@@ -1,0 +1,13 @@
+@page "/giris"
+@model GirisModel
+@{ ViewData["Title"] = "Giriş yap"; }
+<div class="wrap auth"><form method="post" class="ticket form">
+    <h1>Giriş yap</h1>
+    <input type="hidden" name="donusAdresi" value="@Model.ReturnUrl">
+    <label class="f">E-posta<input type="email" name="Email" value="@Model.Email" autocomplete="email" required></label>
+    <label class="f">Şifre<input type="password" name="Password" autocomplete="current-password" required></label>
+    <partial name="_Error" model="Model.Error" />
+    <button class="btn wide">Giriş yap</button>
+    <p class="row between"><a href="/kayit?donusAdresi=@Uri.EscapeDataString(Model.ReturnUrl ?? "/")">Hesap aç</a>@if (Me.Auth.UsesEmailCodes) { <a href="/sifremi-unuttum">Şifremi unuttum</a> }</p>
+    <p class="muted small-text">Masaüstü uygulamasındaki hesabınla girebilirsin.</p>
+</form></div>

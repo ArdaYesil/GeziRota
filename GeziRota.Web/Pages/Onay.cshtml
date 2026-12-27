@@ -1,0 +1,10 @@
+@page "/onay"
+@model OnayModel
+@{ ViewData["Title"] = "Satın alma tamamlandı"; }
+<div class="wrap block narrow">
+    <div class="done"><span class="done-tick">@Ui.Icon("tik")</span><h1>İyi yolculuklar!</h1><p>Rezervasyon kodun <b class="pnr">@Model.Code</b></p>
+    @if (TempData["odeme"] is string paid) { <p class="muted">Ödeme: @paid. Karttan para çekilmedi.</p> }
+    @if (TempData["posta"] is string mail) { <p class="muted">@mail</p> }</div>
+    @foreach (var b in Model.Bookings) { <partial name="_Booking" model="b" /> }
+    <div class="row"><a class="btn" href="/seferlerim">Seyahatlerime git</a><a class="btn ghost" href="/">Ana sayfa</a></div>
+</div>

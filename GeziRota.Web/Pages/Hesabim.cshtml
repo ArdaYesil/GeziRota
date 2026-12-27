@@ -1,0 +1,21 @@
+@page "/hesabim"
+@model HesabimModel
+@{ ViewData["Title"] = "Hesabım"; var u = Me.User!; }
+<div class="wrap block narrow"><h1>Merhaba @u.FullName</h1>
+    <dl class="stats"><div><dt>Yaklaşan bilet</dt><dd>@Model.Upcoming</dd></div><div><dt>Aktif rezervasyon</dt><dd>@Model.Active</dd></div><div><dt>Gezi planı</dt><dd>@Model.PlanCount</dd></div><div><dt>Toplam harcama</dt><dd>@Ui.Money(Model.Spent)</dd></div></dl>
+    @if (Me.Auth.MustVerify) { <p class="note warn"><span>Hesabın doğrulanmadı; satın alma kapalı. <a href="/dogrula?donusAdresi=/hesabim">Şimdi doğrula</a></span></p> }
+    <div class="two-forms">
+        <form method="post" class="ticket form"><h2>Bilgilerim</h2>
+            <label class="f">Ad soyad<input name="FullName" value="@(Model.FullName ?? u.FullName)" maxlength="80" required></label>
+            <label class="f">E-posta<input type="email" name="Email" value="@(Model.Email ?? u.Email)" required></label>
+            @if (Model.AskCode) { <p>@Model.Email adresine kod gönderdik.</p><label class="f">Kod<input name="Code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label> }
+            <partial name="_Error" model="Model.ProfileError" />
+            <button class="btn">@(Model.AskCode ? "Kodu onayla ve kaydet" : "Bilgilerimi kaydet")</button></form>
+        <form method="post" asp-page-handler="Sifre" class="ticket form"><h2>Şifre değiştir</h2>
+            <label class="f">Mevcut şifre<input type="password" name="Current" autocomplete="current-password" required></label>
+            <label class="f">Yeni şifre<input type="password" name="New" autocomplete="new-password" required data-rules></label>
+            <ul class="rules"><li data-rule="len">En az 6 karakter</li><li data-rule="letter">Bir harf</li><li data-rule="digit">Bir rakam</li></ul>
+            <partial name="_Error" model="Model.PasswordError" />
+            <button class="btn">Şifreyi değiştir</button></form>
+    </div>
+</div>

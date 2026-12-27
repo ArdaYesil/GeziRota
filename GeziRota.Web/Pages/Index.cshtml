@@ -1,0 +1,60 @@
+@page
+@model IndexModel
+<section class="hero">
+    <svg class="map" viewBox="-20 -20 1040 470" aria-hidden="true" data-map>
+        <path class="arc" d="" />
+        @foreach (var c in AppServices.Cities.All.Where(c => c.IsDomestic))
+        {
+            var (x, y) = Ui.MapPoint(c);
+            var left = c.Name is "Trabzon" or "Gaziantep" or "İstanbul" or "Fethiye" or "Bursa";   // adlar çakışmasın
+            <g class="dot" data-id="@c.Id" data-x="@Ui.Num(x)" data-y="@Ui.Num(y)" transform="translate(@Ui.Num(x) @Ui.Num(y))"><circle class="hit" r="22" /><circle r="5" /><text x="@(left ? -10 : 10)" y="5" text-anchor="@(left ? "end" : "start")">@c.Name</text></g>
+        }
+        <g class="plane"><path d="M16 0 -9 10 -4 0 -9 -10Z" /></g>
+    </svg>
+    <div class="wrap hero-in">
+        <h1>Rotanı seç,<br>biletini al.</h1>
+        <p>Uçak, otobüs, tren ve otel tek yerde. Haritadan bir şehre dokun ya da aşağıdan ara.</p>
+        <partial name="_TripSearch" model="Model.Search" />
+    </div>
+</section>
+
+@if (Model.Board.Count > 0)
+{
+    <section class="wrap block">
+        <div class="head"><h2>Sıradaki kalkışlar</h2><p>Bugün ve yarın için hazırlanmış seferlerden, yeri olanlar.</p></div>
+        <div class="board">
+            @foreach (var t in Model.Board)
+            {
+                <a class="board-row" href="@Cart.Url(t, null, null, default, default, 1)">
+                    <span class="b-time">@t.DepartTime.ToString("HH:mm")</span>
+                    <span class="b-mode">@Ui.Icon(Ui.ModeIcon(t.Type))</span>
+                    <span class="b-to"><b>@t.ToCity</b><small>@t.FromCity çıkışlı, @(t.DepartTime.Date == Clock.Today ? "bugün" : "yarın")</small></span>
+                    <span class="b-code">@t.Code</span>
+                    <span class="b-price">@Ui.Money(t.Price)</span>
+                </a>
+            }
+        </div>
+    </section>
+}
+
+<section class="wrap block">
+    <div class="head"><h2>@Model.SeasonTitle</h2><p>Şehre tıkla: hava durumu, gezilecek yerler ve oteller açılsın.</p></div>
+    <div class="places">
+        @foreach (var c in Model.Featured)
+        {
+            <a class="place" href="/sehir/@c.Id">
+                <img src="/sehir/@c.Id?handler=Foto" alt="" loading="lazy" width="330" height="220">
+                <span><b>@c.Name</b><small>@string.Join(", ", c.TagList.Take(3))</small></span>
+            </a>
+        }
+    </div>
+</section>
+
+<section class="ask">
+    <div class="wrap ask-in">
+        <div><h2>Nereye gideceğine karar veremedin mi?</h2><p>Bir ilgi alanı seç. Bütçene ve tarihine uyan üç yer, bileti, oteli ve gün gün planıyla gelsin.</p></div>
+        <div class="chips">
+            @foreach (var (key, label) in Ui.Interests) { <a class="chip" href="/kesfet?ilgi=@key">@label</a> }
+        </div>
+    </div>
+</section>

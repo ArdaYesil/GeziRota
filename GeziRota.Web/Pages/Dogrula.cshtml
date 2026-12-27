@@ -1,0 +1,12 @@
+@page "/dogrula"
+@model DogrulaModel
+@{ ViewData["Title"] = "Hesabını doğrula"; }
+<div class="wrap auth"><form method="post" class="ticket form">
+    <h1>Hesabınızı doğrulayın</h1>
+    <p>@Me.User!.Email adresine 6 haneli bir kod gönderdik. Bilet ve otel satın almak için kodu yaz.</p>
+    <input type="hidden" name="donusAdresi" value="@Model.ReturnUrl">
+    <label class="f">Kod<input name="Code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" autofocus></label>
+    <partial name="_Error" model="Model.Error" />
+    <button class="btn wide">Doğrula</button>
+    <p class="row between"><button class="linkish" asp-page-handler="Yeni">Yeni kod gönder</button><a href="/">Sonra doğrula</a></p>
+</form></div>
