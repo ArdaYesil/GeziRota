@@ -14,7 +14,7 @@ Komut deponun ana klasöründen çalıştırılır. Tarayıcıda <http://localho
 - **Ortak veritabanı:** Site de `%LOCALAPPDATA%\GeziRota\gezirota.db` dosyasını kullanır. Sitede açılan hesapla masaüstünden girilir; bir yerde
   alınan bilet, dolan koltuk, değişen fiyat ya da iptal edilen sefer diğerinde de görünür. İkisi aynı anda açık olabilir.
 - **Ortak kod:** `Models`, `Data` ve `Services` klasörleri siteye bağlantıyla eklenir (`GeziRota.Web.csproj`); kurallar iki kez yazılmaz
-- **Sayfalar:** ana sayfa (tıklanabilir şehir haritası), Keşfet, Bilet, Otel, şehir sayfaları (hava durumu, gezilecek yerler), AI Asistan, satın alma
+- **Sayfalar:** ana sayfa (81 ilin göründüğü tıklanabilir harita), Keşfet, Bilet, Otel, şehir sayfaları (hava durumu, gezilecek yerler), AI Asistan, satın alma
   (koltuk seçimi, taksit), Seyahatlerim, Gezi planlarım, Hesabım ve yalnızca admine görünen Yönetim
 - **Güvenlik:** Fiyat ve koltuk her istekte veritabanından okunur, sayfadan gelen fiyata güvenilmez; formlar CSRF belirteciyle korunur; oturum çerezinde
   yalnızca kullanıcı numarası ve şifre damgası durur (şifre değişince diğer oturumlar kapanır)
@@ -46,5 +46,7 @@ GeziRota.Web/
   Pages/                        Sayfalar (Razor Pages) ve ortak parçalar
   wwwroot/                      Tasarım (site.css), etkileşim (site.js) ve logo
   PublicAccess.cs               İnternete açıldığında geçerli korumalar
+  TripPreparer.cs               Arka planda İstanbul ile her şehir arasında iki yönlü seferleri (yarın ve sonraki gün) hazırlar
+  MapLabels.cs                  Haritadaki il adlarını çakışmayacak biçimde yerleştirir
   StartupProblem.cs             Veritabanına ulaşılamazsa nedenini yazan sayfa
 ```

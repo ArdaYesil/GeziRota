@@ -8,12 +8,14 @@ public class SehirModel(WebSession session) : WebPage(session)
 {
     public City City { get; private set; } = null!;
     public List<Place> Places { get; private set; } = [];
+    public List<Trip> Departures { get; private set; } = [];
 
     public IActionResult OnGet(int id)
     {
         if (AppServices.Cities.GetById(id) is not { } city) return NotFound();
         City = city;
         Places = AppServices.Places.GetByCity(id);
+        Departures = Session.Trips.AdminSearch(id, null, null, null).Where(t => !t.IsCancelled && t.DepartTime > Clock.Now && t.FreeSeats > 0).Take(6).ToList();
         return Page();
     }
 

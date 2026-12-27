@@ -16,7 +16,7 @@ public class IndexModel(WebSession session) : WebPage(session)
         // Yeni sefer hazırlatmaz; aranmış güzergâhların kayıtlı seferlerini okur
         Board = new[] { Clock.Today, Clock.Today.AddDays(1) }.SelectMany(d => Session.Trips.AdminSearch(null, null, d, null))
             .Where(t => !t.IsCancelled && t.DepartTime > Clock.Now && t.FreeSeats > 0)
-            .DistinctBy(t => (t.FromCityId, t.ToCityId, t.Type)).Take(6).ToList();
+            .DistinctBy(t => t.ToCityId).Take(6).ToList();
 
         var (season, title) = Clock.Today.Month switch
         {

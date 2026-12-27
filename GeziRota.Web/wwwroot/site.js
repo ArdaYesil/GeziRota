@@ -49,8 +49,15 @@ if (map) {
     const step = now => { if (id !== run) return; start ??= now; const t = Math.min(1, (now - start) / 1800); at(.9 * (t < .5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2)); if (t < 1) requestAnimationFrame(step); };
     at(0); requestAnimationFrame(step);
   };
-  f.nereden.addEventListener('change', draw); f.nereye.addEventListener('change', draw);
-  $$('.dot', map).forEach(d => d.onclick = () => { if (d.dataset.id === f.nereden.value) return; f.nereye.value = d.dataset.id; draw(); });
+  // Havalimanı yoksa ya da iller uçuş için çok yakınsa (yaklaşık 250 km) otobüse geçilir
+  const pickMode = () => {
+    const [a, b] = [f.nereden, f.nereye].map(s => $(`.dot[data-id="${s.value}"]`, map));
+    const plane = $('input[value="Uçak"]', f), bus = $('input[value="Otobüs"]', f);
+    if (a && b && plane.checked && (a.dataset.air !== '1' || b.dataset.air !== '1' || Math.hypot(a.dataset.x - b.dataset.x, a.dataset.y - b.dataset.y) < 130)) bus.checked = true;
+  };
+  const changed = () => { pickMode(); draw(); };
+  f.nereden.addEventListener('change', changed); f.nereye.addEventListener('change', changed);
+  $$('.dot', map).forEach(d => d.onclick = () => { if (d.dataset.id === f.nereden.value) return; f.nereye.value = d.dataset.id; changed(); });
   draw();
 }
 // Fotoğraf gelmezse renkli zemin görünsün

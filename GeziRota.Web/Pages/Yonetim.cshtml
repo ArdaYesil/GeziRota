@@ -56,5 +56,5 @@
         }</tbody>
     }
     </table></div>
-    <p class="muted small-text">API anahtarları ve e-posta hesabı güvenlik için yalnızca masaüstü uygulamasından değiştirilir.</p>
+    <p class="muted small-text">@(PublicAccess.Hosted ? "API anahtarları ve e-posta hesabı bu sitede barındırma panelindeki ortam değişkenlerinden okunur; masaüstü uygulamasında girilenler buraya geçmez." : "API anahtarları ve e-posta hesabı güvenlik için yalnızca masaüstü uygulamasından değiştirilir.")</p>
 </div>

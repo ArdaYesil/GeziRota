@@ -5,6 +5,6 @@
     <h1>AI Asistan</h1>
     <p class="muted">Rota, mevsim, bavul ve bütçe sorabilirsin. Kişisel bilgi yazma; mesajların Google Gemini'ye gider.</p>
     <div class="chat" id="sohbet" aria-live="polite"><div class="msg ai">Merhaba! Nasıl bir gezi düşünüyorsun?</div></div>
-    @if (!Model.Ready) { <p class="note warn">AI Asistan şu an kapalı: Gemini anahtarı girilmemiş. @(Me.Admin.IsAdmin ? "Masaüstü uygulamasındaki API Anahtarları sayfasından ekleyebilirsin." : "")</p> }
+    @if (!Model.Ready) { <p class="note warn">AI Asistan şu an kapalı. @(!Me.Admin.IsAdmin ? "" : PublicAccess.Hosted ? "Gemini anahtarı bu sunucuda yok: barındırma panelinde BILETROTA_GEMINI adlı ortam değişkeni olarak ekle ve siteyi yeniden başlat." : "Gemini anahtarını masaüstü uygulamasındaki API Anahtarları sayfasından ekleyebilirsin.")</p> }
     <form id="sohbet-form" method="post" class="chat-form"><input name="mesaj" maxlength="2000" autocomplete="off" placeholder="Ocakta 3 günlük kar tatili için nereye gideyim?" aria-label="Mesajın" required disabled="@(!Model.Ready)"><button class="btn" disabled="@(!Model.Ready)">Gönder</button></form>
 </div>

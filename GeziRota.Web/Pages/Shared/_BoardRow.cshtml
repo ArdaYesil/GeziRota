@@ -1,0 +1,9 @@
+@model GeziRota.Models.Trip
+@{ var t = Model; }
+<a class="board-row" href="@Cart.Url(t, null, null, default, default, 1)">
+    <span class="b-time">@t.DepartTime.ToString("HH:mm")</span>
+    <span class="b-mode">@Ui.Icon(Ui.ModeIcon(t.Type))</span>
+    <span class="b-to"><b>@t.ToCity</b><small>@t.FromCity çıkışlı, @(t.DepartTime.Date == Clock.Today ? "bugün" : t.DepartTime.Date == Clock.Today.AddDays(1) ? "yarın" : t.DepartTime.ToString("d MMMM"))</small></span>
+    <span class="b-code">@t.Code</span>
+    <span class="b-price">@Ui.Money(t.Price)</span>
+</a>

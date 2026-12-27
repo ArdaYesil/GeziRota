@@ -36,6 +36,7 @@ builder.Services.AddAntiforgery(o => { o.HeaderName = "X-CSRF"; o.Cookie.SecureP
 builder.Services.AddSingleton<EmailCodes>();
 builder.Services.AddSingleton<LoginGuard>();
 builder.Services.AddScoped<WebSession>();
+builder.Services.AddHostedService<TripPreparer>();
 builder.Services.AddPublicAccess();
 // Sunucuda oturum anahtarları site klasörünün dışındaki özel klasörde durur; site uyuyup uyanınca kimsenin oturumu kapanmaz
 if (PublicAccess.Hosted)

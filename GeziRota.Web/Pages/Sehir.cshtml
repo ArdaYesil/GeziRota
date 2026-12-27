@@ -8,6 +8,11 @@
             <p class="muted">@(c.IsDomestic ? c.Region : c.Country). En iyi zaman: @c.BestSeason.</p>
             <div class="row"><a class="btn" href="/bilet?nereye=@c.Id&tur=@(c.HasAirport ? "Uçak" : "Otobüs")">Bilet ara</a><a class="btn ghost" href="/otel?sehir=@c.Id">Otelleri gör</a></div></div>
     </div>
+    @if (Model.Departures.Count > 0)
+    {
+        <h2>@c.Name çıkışlı seferler</h2>
+        <div class="board">@foreach (var t in Model.Departures) { <partial name="_BoardRow" model="t" /> }</div>
+    }
     <h2>Önümüzdeki günlerin havası</h2>
     <div data-load="/sehir/@c.Id?handler=Hava"><p class="muted">Hava durumu yükleniyor…</p></div>
     <h2>Gezilecek yerler</h2>

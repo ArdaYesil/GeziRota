@@ -1,19 +1,21 @@
 @page
 @model IndexModel
 <section class="hero">
-    <svg class="map" viewBox="-20 -20 1040 470" aria-hidden="true" data-map>
+    <svg class="map" viewBox="-12 -4 1016 446" aria-hidden="true" data-map>
+        <path class="land-glow" d="@Ui.MapLand" /><path class="land" d="@Ui.MapLand" /><path class="lake" d="@Ui.MapLake" />
         <path class="arc" d="" />
         @foreach (var c in AppServices.Cities.All.Where(c => c.IsDomestic))
         {
             var (x, y) = Ui.MapPoint(c);
-            var left = c.Name is "Trabzon" or "Gaziantep" or "İstanbul" or "Fethiye" or "Bursa";   // adlar çakışmasın
-            <g class="dot" data-id="@c.Id" data-x="@Ui.Num(x)" data-y="@Ui.Num(y)" transform="translate(@Ui.Num(x) @Ui.Num(y))"><circle class="hit" r="22" /><circle r="5" /><text x="@(left ? -10 : 10)" y="5" text-anchor="@(left ? "end" : "start")">@c.Name</text></g>
+            var label = MapLabels.For(c);
+            // Tatil bölgeleri (Kapadokya vb.) il olmadığı için yalnızca seçilince görünür
+            <g class="dot@(c.IsProvince ? "" : " extra")" data-id="@c.Id" data-air="@(c.HasAirport ? 1 : 0)" data-x="@Ui.Num(x)" data-y="@Ui.Num(y)" transform="translate(@Ui.Num(x) @Ui.Num(y))"><title>@c.Name</title><circle class="hit" r="15" /><circle r="3.6" /><text x="@Ui.Num(label.X)" y="@Ui.Num(label.Y)" text-anchor="@label.Anchor">@c.Name</text></g>
         }
         <g class="plane"><path d="M16 0 -9 10 -4 0 -9 -10Z" /></g>
     </svg>
     <div class="wrap hero-in">
-        <h1>Rotanı seç,<br>biletini al.</h1>
-        <p>Uçak, otobüs, tren ve otel tek yerde. Haritadan bir şehre dokun ya da aşağıdan ara.</p>
+        <h1>Rotanı seç, biletini al.</h1>
+        <p>Uçak, otobüs, tren ve otel tek yerde. Haritadan bir ile dokun ya da aşağıdan ara.</p>
         <partial name="_TripSearch" model="Model.Search" />
     </div>
 </section>
@@ -23,16 +25,7 @@
     <section class="wrap block">
         <div class="head"><h2>Sıradaki kalkışlar</h2><p>Bugün ve yarın için hazırlanmış seferlerden, yeri olanlar.</p></div>
         <div class="board">
-            @foreach (var t in Model.Board)
-            {
-                <a class="board-row" href="@Cart.Url(t, null, null, default, default, 1)">
-                    <span class="b-time">@t.DepartTime.ToString("HH:mm")</span>
-                    <span class="b-mode">@Ui.Icon(Ui.ModeIcon(t.Type))</span>
-                    <span class="b-to"><b>@t.ToCity</b><small>@t.FromCity çıkışlı, @(t.DepartTime.Date == Clock.Today ? "bugün" : "yarın")</small></span>
-                    <span class="b-code">@t.Code</span>
-                    <span class="b-price">@Ui.Money(t.Price)</span>
-                </a>
-            }
+            @foreach (var t in Model.Board) { <partial name="_BoardRow" model="t" /> }
         </div>
     </section>
 }
