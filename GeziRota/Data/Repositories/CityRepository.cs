@@ -19,8 +19,8 @@ public sealed class CityRepository : RepositoryBase, ICityRepository
         using var con = Open();
         using var cmd = Command(con, """
             SELECT Id,Name,Country,Region,Lat,Lon,HasAirport,HasTrain,Tags,BestSeason,Description,Attractions
-            FROM Cities ORDER BY CASE WHEN Country = @home THEN 0 ELSE 1 END, Name
-            """, ("@home", "Türkiye"));
+            FROM Cities
+            """);
         using var r = cmd.ExecuteReader();
         var list = new List<City>();
         while (r.Read())
@@ -30,7 +30,8 @@ public sealed class CityRepository : RepositoryBase, ICityRepository
                 Lat = r.GetDouble(4), Lon = r.GetDouble(5), HasAirport = r.GetInt32(6) == 1, HasTrain = r.GetInt32(7) == 1,
                 Tags = r.GetString(8), BestSeason = r.GetString(9), Description = r.GetString(10), Attractions = r.GetString(11)
             });
-        return list;
+        // Türkçe alfabeyle sıralanır (Ç, İ ve Ş sona kalmasın); önce yurt içi
+        return list.OrderBy(c => !c.IsDomestic).ThenBy(c => c.Name, StringComparer.Create(new System.Globalization.CultureInfo("tr-TR"), false)).ToList();
     }
 
     /// <summary>Haversine ile kuş uçuşu mesafe, yol payı için %15 eklenir.</summary>

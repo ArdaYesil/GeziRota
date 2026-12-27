@@ -3,10 +3,12 @@ using GeziRota.Models;
 namespace GeziRota.Data;
 
 /// <summary>Uygulamanın ilk açılışında veritabanına yazılan şehir kataloğu.</summary>
-public static class SeedData
+public static partial class SeedData
 {
     // Etiketler: deniz, tarih, doğa, kültür, gece, kayak, gastronomi, macera, alışveriş, sakin
-    public static List<City> Cities() => new()
+    public static List<City> Cities() => [.. FirstCatalog(), .. OtherProvinces()];
+
+    private static List<City> FirstCatalog() => new()
     {
         C("İstanbul", "Türkiye", "Marmara", 41.01, 28.97, true, true, "tarih,kültür,gastronomi,gece,alışveriş", "İlkbahar, Sonbahar",
           "İki kıtayı birleştiren, imparatorluk başkenti olmuş dev şehir; boğaz manzarası, çarşıları ve sokak lezzetleriyle bitmeyen bir keşif.",

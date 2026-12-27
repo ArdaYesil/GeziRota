@@ -26,6 +26,9 @@ public interface ITripRepository
     /// <summary>Son aramada gerçek uçuş ya da otobüs verisi alınamadıysa nedeni; sorun yoksa null.</summary>
     string? LastNotice { get; }
 
+    /// <summary>Önümüzdeki günlerde İstanbul ile her şehir arasında iki yönlü sefer, her şehirde en az <paramref name="min"/> kalkış ve varış olmasını sağlar; hazırlanan güzergâh sayısını döndürür.</summary>
+    int PrepareDepartures(int min = 3, int days = 2);
+
     // Admin işlemleri (yetki kontrolü IAdminService'te)
     List<Trip> AdminSearch(int? fromId, int? toId, DateTime? day, string? type);
     void UpdatePrice(int tripId, decimal price);

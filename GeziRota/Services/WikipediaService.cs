@@ -14,7 +14,7 @@ public sealed class WikipediaService : IWikipediaService
     /// <summary>Adı başka anlamlara da gelen şehirlerin Vikipedi sayfa başlıkları.</summary>
     private static readonly Dictionary<string, string> CityTitles = new()
     {
-        ["Bodrum"] = "Bodrum, Muğla", ["Kaş"] = "Kaş, Antalya"
+        ["Bodrum"] = "Bodrum, Muğla", ["Kaş"] = "Kaş, Antalya", ["Ordu"] = "Ordu (il)", ["Tokat"] = "Tokat (il)"
     };
 
     private static HttpClient CreateClient()

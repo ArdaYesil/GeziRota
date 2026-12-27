@@ -108,6 +108,68 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
     public int CountCancelled() => Convert.ToInt32(Scalar(
         "SELECT COUNT(*) FROM Trips WHERE Status=@s AND DepartTime >= @d", ("@s", "İptal"), ("@d", ToDb(Clock.Today))));
 
+    /// <summary>
+    /// Önümüzdeki günler için İstanbul'dan her şehre ve her şehirden İstanbul'a seferleri hazırlar; her şehrin en az
+    /// <paramref name="min"/> kalkışı ve varışı olur. Uçuş ve otobüs servislerini kullanmaz; o güzergâh aranınca gerçek seferler yine alınır.
+    /// </summary>
+    public int PrepareDepartures(int min = 3, int days = 2)
+    {
+        var offline = new TripRepository(cities);
+        var hubs = new[] { "İstanbul", "Ankara", "Antalya", "İzmir" }.Select(n => cities.All.FirstOrDefault(c => c.Name == n)).OfType<City>().ToList();
+        if (hubs.Count == 0) return 0;
+        var prepared = 0;
+        bool Possible(City city, City hub) => city.Id != hub.Id && (HasFlightRoute(city, hub) || HasBusRoute(city, hub));
+        for (var i = 1; i <= days; i++)
+        {
+            var day = Clock.Today.AddDays(i);
+            void Prepare(City from, City to) { offline.EnsureTrips(from.Id, to.Id, day, null); prepared++; }
+
+            var ready = PreparedRoutes(day);
+            foreach (var city in cities.All.Where(c => Possible(c, hubs[0])))
+            {
+                if (!ready.Contains((hubs[0].Id, city.Id))) Prepare(hubs[0], city);
+                if (!ready.Contains((city.Id, hubs[0].Id))) Prepare(city, hubs[0]);
+            }
+            // İptaller yüzünden azalan şehirler diğer büyük şehirlerle tamamlanır
+            foreach (var departing in new[] { true, false })
+            {
+                var counts = CountByCity(departing, day);
+                foreach (var city in cities.All)
+                    foreach (var hub in hubs.Where(h => Possible(city, h)))
+                    {
+                        if (counts.GetValueOrDefault(city.Id) >= min) break;
+                        if (departing) Prepare(city, hub); else Prepare(hub, city);
+                        counts = CountByCity(departing, day);
+                    }
+            }
+        }
+        return prepared;
+    }
+
+    /// <summary>O gün için seferleri hazırlanmış güzergâhlar.</summary>
+    private static HashSet<(int from, int to)> PreparedRoutes(DateTime day)
+    {
+        using var con = Open();
+        using var cmd = Command(con, "SELECT FromCityId, ToCityId FROM GeneratedRoutes WHERE Day=@d", ("@d", day.ToString("yyyy-MM-dd")));
+        using var r = cmd.ExecuteReader();
+        var routes = new HashSet<(int, int)>();
+        while (r.Read()) routes.Add((r.GetInt32(0), r.GetInt32(1)));
+        return routes;
+    }
+
+    /// <summary>O gün her şehirden kalkan (ya da her şehre varan) aktif seferlerin sayısı.</summary>
+    private static Dictionary<int, int> CountByCity(bool departing, DateTime day)
+    {
+        var column = departing ? "FromCityId" : "ToCityId";
+        using var con = Open();
+        using var cmd = Command(con, $"SELECT {column}, COUNT(*) FROM Trips WHERE Status='Aktif' AND DepartTime >= @d1 AND DepartTime < @d2 GROUP BY {column}",
+            ("@d1", ToDb(day)), ("@d2", ToDb(day.AddDays(1))));
+        using var r = cmd.ExecuteReader();
+        var counts = new Dictionary<int, int>();
+        while (r.Read()) counts[r.GetInt32(0)] = r.GetInt32(1);
+        return counts;
+    }
+
     private void EnsureTrips(int fromId, int toId, DateTime day, string? type)
     {
         var dayKey = day.ToString("yyyy-MM-dd");
@@ -259,7 +321,7 @@ public sealed class TripRepository(ICityRepository cities, IFlightProvider? flig
         if (HasFlightRoute(from, to))
         {
             string[] airlines = domestic ? ["THY", "Pegasus", "AJet", "SunExpress"] : ["THY", "Pegasus", "AJet"];
-            int count = rnd.Next(2, 5);
+            int count = rnd.Next(3, 5);
             for (int i = 0; i < count; i++)
             {
                 var airline = airlines[rnd.Next(airlines.Length)];

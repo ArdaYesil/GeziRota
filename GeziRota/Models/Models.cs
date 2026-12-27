@@ -46,6 +46,8 @@ public class City
     public string Attractions { get; set; } = "";
 
     public bool IsDomestic => Country == "Türkiye";
+    /// <summary>81 ilden biri mi? Katalogdaki 6 tatil bölgesi il değildir.</summary>
+    public bool IsProvince => IsDomestic && Name is not ("Bodrum" or "Fethiye" or "Kaş" or "Kapadokya" or "Pamukkale" or "Safranbolu");
     public string Display => IsDomestic ? Name : $"{Name} ({Country})";
     public string[] TagList => Tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     public string[] AttractionList => Attractions.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

@@ -20,7 +20,7 @@ public sealed class IgnavFlightProvider(Func<string> apiKey) : IFlightProvider
     /// <summary>
     /// Şehirlerin IATA kodları. Birden çok havalimanı olan şehirlerde şehir (metro) kodu kullanılır:
     /// IST = İstanbul + Sabiha Gökçen, ROM = Fiumicino + Ciampino, PAR = CDG + Orly, LON = Londra havalimanları.
-    /// Kaş ve Safranbolu'nun havalimanı yoktur.
+    /// COV = Çukurova (Adana ve Mersin), OGU = Ordu-Giresun. Listede olmayan şehirlerin tarifeli uçuşu olan havalimanı yoktur.
     /// </summary>
     private static readonly Dictionary<string, string> Airports = new()
     {
@@ -29,6 +29,13 @@ public sealed class IgnavFlightProvider(Func<string> apiKey) : IFlightProvider
         ["Trabzon"] = "TZX", ["Rize"] = "RZV", ["Mardin"] = "MQM", ["Gaziantep"] = "GZT",
         ["Şanlıurfa"] = "GNY", ["Erzurum"] = "ERZ", ["Bursa"] = "YEI", ["Eskişehir"] = "AOE",
         ["Konya"] = "KYA", ["Çanakkale"] = "CKZ", ["Van"] = "VAN", ["Kars"] = "KSY",
+        ["Adana"] = "COV", ["Mersin"] = "COV", ["Adıyaman"] = "ADF", ["Ağrı"] = "AJI", ["Amasya"] = "MZH",
+        ["Balıkesir"] = "EDO", ["Batman"] = "BAL", ["Bingöl"] = "BGG", ["Denizli"] = "DNZ", ["Diyarbakır"] = "DIY",
+        ["Elazığ"] = "EZS", ["Erzincan"] = "ERC", ["Giresun"] = "OGU", ["Ordu"] = "OGU", ["Hakkari"] = "YKO",
+        ["Hatay"] = "HTY", ["Iğdır"] = "IGD", ["Isparta"] = "ISE", ["Kahramanmaraş"] = "KCM", ["Kastamonu"] = "KFS",
+        ["Kayseri"] = "ASR", ["Kütahya"] = "KZR", ["Malatya"] = "MLX", ["Muğla"] = "DLM", ["Muş"] = "MSR",
+        ["Nevşehir"] = "NAV", ["Samsun"] = "SZF", ["Siirt"] = "SXZ", ["Sinop"] = "NOP", ["Sivas"] = "VAS",
+        ["Şırnak"] = "NKT", ["Tokat"] = "TJK",
         ["Roma"] = "ROM", ["Paris"] = "PAR", ["Barselona"] = "BCN", ["Amsterdam"] = "AMS",
         ["Prag"] = "PRG", ["Viyana"] = "VIE", ["Atina"] = "ATH", ["Saraybosna"] = "SJJ",
         ["Tiflis"] = "TBS", ["Bakü"] = "GYD", ["Dubai"] = "DXB", ["Londra"] = "LON"

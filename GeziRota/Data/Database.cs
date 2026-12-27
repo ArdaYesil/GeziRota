@@ -1,4 +1,5 @@
 using System.Data.Common;
+using GeziRota.Models;
 using GeziRota.Services;
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
@@ -76,6 +77,7 @@ public static class Database
             filled.CommandText = "SELECT COUNT(*) FROM Cities";
             if (Convert.ToInt32(filled.ExecuteScalar()) == 0)
                 throw new InvalidOperationException("Online veritabanı boş. Verinin masaüstü uygulamasındaki Veritabanı sayfasından aktarılması gerekir.");
+            AddMissingCities(server);
             RealPlaceImporter.ImportMissing(server);
             return;
         }
@@ -171,10 +173,7 @@ public static class Database
         // Yerin Vikipedi sayfası (NULL = henüz aktarılmadı)
         AddColumnIfMissing(con, "Places", "Wiki", "TEXT NULL");
 
-        using var cmd = con.CreateCommand();
-        cmd.CommandText = "SELECT COUNT(*) FROM Cities";
-        if (Convert.ToInt32(cmd.ExecuteScalar()) == 0)
-            Seed(con);
+        AddMissingCities(con);
         RealPlaceImporter.ImportMissing(con);
     }
 
@@ -188,46 +187,47 @@ public static class Database
         return true;
     }
 
-    private static void Seed(SqliteConnection con)
+    /// <summary>
+    /// Katalogda olup veritabanında bulunmayan şehirleri örnek otelleriyle ekler (ilk açılışta hepsi, sonradan yalnızca yeni eklenenler).
+    /// Hazır kullanıcı hesabı eklenmez: koda şifre yazılmaması için hesap uygulamadan "Kayıt Ol" ile açılır.
+    /// </summary>
+    private static void AddMissingCities(DbConnection con)
     {
-        using var tx = con.BeginTransaction();
-        foreach (var c in SeedData.Cities())
+        List<City> Missing(DbTransaction? tx)
+        {
+            using var cmd = con.CreateCommand();
+            (cmd.Transaction, cmd.CommandText) = (tx, "SELECT Name FROM Cities");
+            using var r = cmd.ExecuteReader();
+            var saved = new HashSet<string>();
+            while (r.Read()) saved.Add(r.GetString(0));
+            return SeedData.Cities().Where(c => !saved.Contains(c.Name)).ToList();
+        }
+        if (Missing(null).Count == 0) return;
+
+        using var tx = BeginWrite(con);
+        // Bu arada başka bir program eklemiş olabilir: yazma sırası alınınca yeniden bakılır
+        foreach (var c in Missing(tx))
         {
             using var cmd = con.CreateCommand();
             cmd.Transaction = tx;
+            void Add(string name, object value) { var p = cmd.CreateParameter(); (p.ParameterName, p.Value) = (name, value); cmd.Parameters.Add(p); }
+            var hotels = SeedData.HotelsFor(c).ToList();
+            // Şehir ve otelleri tek komutta gider; online veritabanında açılış uzamasın
             cmd.CommandText = """
                 INSERT INTO Cities(Name,Country,Region,Lat,Lon,HasAirport,HasTrain,Tags,BestSeason,Description,Attractions)
-                VALUES(@n,@c,@r,@lat,@lon,@a,@t,@tags,@s,@d,@at); SELECT last_insert_rowid();
-                """;
-            cmd.Parameters.AddWithValue("@n", c.Name);
-            cmd.Parameters.AddWithValue("@c", c.Country);
-            cmd.Parameters.AddWithValue("@r", c.Region);
-            cmd.Parameters.AddWithValue("@lat", c.Lat);
-            cmd.Parameters.AddWithValue("@lon", c.Lon);
-            cmd.Parameters.AddWithValue("@a", c.HasAirport ? 1 : 0);
-            cmd.Parameters.AddWithValue("@t", c.HasTrain ? 1 : 0);
-            cmd.Parameters.AddWithValue("@tags", c.Tags);
-            cmd.Parameters.AddWithValue("@s", c.BestSeason);
-            cmd.Parameters.AddWithValue("@d", c.Description);
-            cmd.Parameters.AddWithValue("@at", c.Attractions);
-            c.Id = Convert.ToInt32(cmd.ExecuteScalar());
-
-            foreach (var h in SeedData.HotelsFor(c))
+                VALUES(@n,@c,@r,@lat,@lon,@a,@t,@tags,@s,@d,@at);
+                """ + string.Concat(hotels.Select((_, i) =>
+                $"INSERT INTO Hotels(CityId,Name,Stars,PricePerNight,Rating,Features,Source) SELECT Id,@hn{i},@hs{i},@hp{i},@hr{i},@hf{i},@src FROM Cities WHERE Name=@n;"));
+            Add("@n", c.Name); Add("@c", c.Country); Add("@r", c.Region); Add("@lat", c.Lat); Add("@lon", c.Lon);
+            Add("@a", c.HasAirport ? 1 : 0); Add("@t", c.HasTrain ? 1 : 0); Add("@tags", c.Tags); Add("@s", c.BestSeason);
+            Add("@d", c.Description); Add("@at", c.Attractions); Add("@src", "Örnek");
+            foreach (var (h, i) in hotels.Select((h, i) => (h, i)))
             {
-                using var hc = con.CreateCommand();
-                hc.Transaction = tx;
-                hc.CommandText = "INSERT INTO Hotels(CityId,Name,Stars,PricePerNight,Rating,Features) VALUES(@c,@n,@s,@p,@r,@f)";
-                hc.Parameters.AddWithValue("@c", c.Id);
-                hc.Parameters.AddWithValue("@n", h.Name);
-                hc.Parameters.AddWithValue("@s", h.Stars);
-                hc.Parameters.AddWithValue("@p", (double)h.PricePerNight);
-                hc.Parameters.AddWithValue("@r", h.Rating);
-                hc.Parameters.AddWithValue("@f", h.Features);
-                hc.ExecuteNonQuery();
+                Add($"@hn{i}", h.Name); Add($"@hs{i}", h.Stars); Add($"@hp{i}", (double)h.PricePerNight); Add($"@hr{i}", h.Rating); Add($"@hf{i}", h.Features);
             }
+            cmd.ExecuteNonQuery();
         }
         tx.Commit();
-        // Hazır kullanıcı hesabı eklenmez: koda şifre yazılmaması için hesap uygulamadan "Kayıt Ol" ile açılır.
     }
 
     private static void Exec(SqliteConnection con, string sql)

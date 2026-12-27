@@ -131,7 +131,7 @@ GeziRota/
   Models/SeatMap.cs             Koltuk düzeni, dolu koltuklar ve yan yana yer önerisi
   Data/Database.cs              Veritabanı seçimi, SQLite şeması + ilk veriler
   Data/SqlServer.cs             Online veritabanı: bağlantı, şema, aktarım
-  Data/SeedData.cs              34 şehir (22 yurt içi, 12 yurt dışı) ve örnek otel üretimi
+  Data/SeedData.cs, SeedData.Provinces.cs   99 şehir (81 il, 6 tatil bölgesi, 12 yurt dışı) ve örnek otel üretimi
   Data/osm.json                 Gerçek otel ve gezilecek yerler (OpenStreetMap)
   Data/RealPlaceImporter.cs     osm.json verisini veritabanına aktarır
   Data/RepositoryBase.cs        Tüm repository'lerin soyut tabanı (bağlantı, parametreli komut)
